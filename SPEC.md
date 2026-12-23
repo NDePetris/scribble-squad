@@ -1,0 +1,296 @@
+# Scribble Squad: v1 and full version spec
+
+Dec 22, 2026 · @Nick
+
+## Summary
+
+Scribble Squad is a private, ad-free coloring app for Fire tablets, built for kids aged 6 to 10. In v1, a child picks a sheet, colors it with drawing tools or tap-to-fill, and can watch the picture replay from the first stroke. New sheets are prepared as packs on a computer and arrive inside app updates.
+
+V1 succeeds if three things are true:
+
+- Fill and stay-inside work on at least 13 of 15 sheets taken from real websites, with no hand editing of the images.
+- Drawing keeps up with a finger on the oldest tablet in the house.
+- No child loses a picture.
+
+The full version adds three ways to bring in sheets on the tablet itself, more kinds of art, and ways to print and back up finished pictures.
+
+## Decisions and defaults
+
+**Confirmed**
+
+- The app is called Scribble Squad.
+- The app ID is `com.ndepetris.coloring`. It stays the same even if the name changes, because a new ID would install as a separate app without the saved pictures.
+- Each child has their own tablet, so the app needs no artist profiles.
+- The app runs inside an Amazon Kids child profile and is delivered through the Amazon developer account, the same way as Mystery Pixels.
+- The full version supports four ways to add sheets: packs from a computer, a file on the tablet, a link, and a photo of a paper page.
+- Time-lapse replay is in v1.
+- The app is built in Claude Code.
+
+**Defaults, open to change**
+
+- Computer-made packs are the v1 way to add sheets, and they ship inside app updates. The other three ways need a cleanup screen on the tablet and depend on what a child profile allows.
+- Art mode and fill mode share one screen. Fill is a tool in the tray, so a child can fill the sky and then draw on it with a pencil.
+- Stay-inside starts on, and one tap turns it off.
+- Lines on top starts on, and each picture remembers its own setting.
+- The app works in portrait and landscape, because most sheets are portrait and tablet stands are landscape.
+- Drawing is designed for fingers and basic rubber-tip styluses, with no pressure sensitivity.
+- The app has its own repo and reuses ideas from Mystery Pixels, not shared code.
+- There are no accounts, ads, analytics or purchases.
+
+## Scope
+
+V1 covers the whole loop of picking, coloring, saving and replaying. The full version widens each step.
+
+| Area | V1 | Added by the full version |
+| --- | --- | --- |
+| Tools | Pencil, marker, paintbrush, pattern brush, fill, eraser | Glitter, stamps and stickers, color mixer, eyedropper |
+| Helpers | Stay inside, lines on top, undo and redo, pinch to zoom | More patterns, saved custom colors |
+| Kinds of art | Coloring sheets | Blank canvas, mirror and kaleidoscope, scratch art, color-by-number |
+| Adding sheets | Packs made on a computer and built into the app | File on the tablet, direct link, photo of a paper page, picking an image from a web page, pack downloads if needed |
+| Pictures | Autosave, My Pictures, several versions of a sheet, trash, replay | Favorites, replay saved as a video |
+| Getting art out | Save to the tablet’s photos | Print, send to a home computer, backup and restore |
+| Parent area | PIN, hide packs, restore from trash | Add and clean up sheets, approve sheets a child asks for |
+
+Not planned for any release: social sharing, AI image generation and general photo editing.
+
+## Screens
+
+V1 has six screens, and a child should reach a sheet they can color in two taps from Home.
+
+| Screen | What it shows | How it behaves |
+| --- | --- | --- |
+| Home | A Keep Coloring row of recent pictures, then a shelf of packs | Works offline from the first launch, because every pack ships inside the app |
+| Pack | A grid of sheets, with started ones showing the child’s own coloring | Tapping a started sheet offers Keep Going or Start New; Start New keeps the old picture |
+| Coloring | The sheet, a tool tray and a color tray | The trays sit at the side in landscape and at the bottom in portrait, and one tap hides them |
+| My Pictures | Every picture, newest first | Each picture offers Color, Play, Save to Photos and Trash |
+| Replay | The picture redrawing itself | Plays full screen, then offers Play Again and Done |
+| Parent area | Hide packs, trash, storage used | Opens with a two-second hold on the gear, then a 4-digit PIN set on first use |
+
+Rules for every screen:
+
+- Buttons are at least 48 dp, and coloring tools are 56 dp.
+- Icons carry a one-word label.
+- Children can move pictures to the trash, but only the parent area can empty it.
+- Leaving a picture never asks about saving, because saving is automatic.
+
+## Coloring tools
+
+The tools should feel different from one another, so choosing a marker over a pencil matters.
+
+**The squad.** Each tool is an original cartoon character: a pencil, a marker, a paintbrush, a pattern brush, a paint bucket for fill and an eraser. The characters are the tool buttons, and a group of them is the app icon. Each must be recognizable by shape alone at 56 dp.
+
+| Tool | Look | Behavior |
+| --- | --- | --- |
+| Pencil | Thin, with paper grain | Builds up darker as the child goes over it |
+| Marker | Bold and even | Flat within one stroke, darker where two strokes overlap |
+| Paintbrush | Soft edges | Wider when slow, thinner when fast |
+| Pattern brush | Rainbow, stripes, dots, stars | The pattern is fixed to the page, so separate strokes line up |
+| Fill | Solid color or any pattern | Replaces everything already painted in the tapped section |
+| Eraser | Removes paint only | Never removes the printed lines |
+
+**Stay inside.** When it is on, paint lands only in the section where the stroke began. A stroke that starts on a line uses the nearest section. This applies to every brush and the eraser.
+
+**Lines on top.** When it is on, the black lines always show above the paint. When it is off, paint covers them. The switch affects the whole picture and can be changed at any time without losing work.
+
+**Colors.** The tray holds 24 colors, including six skin tones, plus the six most recently used. Every brush has four sizes.
+
+**Gestures.** One finger draws. Two fingers zoom from 1x to 6x and move the page. If a second finger lands within 150 ms of a stroke starting, the app cancels the stroke and zooms instead. Very large touches are treated as a resting palm and ignored.
+
+## Turning a sheet into a colorable page
+
+Every pixel on a page belongs to exactly one section, including the pixels under the black lines. Fill and stay-inside both rely on this rule, and it prevents white halos along the lines.
+
+1. Load a PNG, JPG, WebP or PDF. Turn transparent areas white, and treat each PDF page as its own sheet.
+2. Trim empty margins and scale the long edge to 2,048 pixels, which prints at about 185 dpi on letter paper.
+3. Separate lines from paper by comparing each area with its surroundings, so gray backgrounds and shadows don’t count as lines. Keep the soft line edges for display.
+4. Remove specks.
+5. On a hidden copy, thicken the lines slightly to bridge small gaps. The lines a child sees do not change.
+6. Label each enclosed area as a section. Areas that touch only at a corner stay separate.
+7. Drop areas too small to tap, under about 200 pixels.
+8. Assign every remaining pixel, including lines and dropped areas, to its nearest section.
+
+Each sheet can override four settings: line darkness, gap bridging, speck size, and crop or rotation. Gap bridging starts at 4 pixels and ranges from 0 to 12.
+
+The pack tool flags a sheet for review when any of these is true. The limits are starting points to tune on real sheets.
+
+- It has fewer than 5 or more than 400 sections.
+- One section covers more than 70% of the page, which often means a leak.
+- Solid black covers more than 10% of the page.
+
+## Adding sheets and the pack format
+
+In v1, all the slow or fiddly work happens on the computer, so a tablet only ever receives finished pages.
+
+1. On the computer, put images or PDF files in the sheet folder, with one subfolder per pack.
+2. The pack tool cleans the lines, closes gaps and finds sections.
+3. The review page tints every section. Fix any problem sheet and run the tool again.
+4. The finished packs go inside the app build, and Amazon delivers the update.
+5. The update adds the new packs and keeps every saved picture. Every pack works offline.
+6. The coloring screen uses each page's saved sections for fill and stay-inside.
+
+The pack tool has two commands. `packtool review` builds the review page, and `packtool build` writes finished packs into the app project. Each pack is one folder:
+
+- `pack.json` describes the pack and its pages.
+- `lines.png` holds one page’s lines, with line darkness stored as gray.
+- `sections.bin` holds one 16-bit section number per pixel. It is not an image, because Android image loading can change exact values.
+- `thumb.webp` is the picture shown in the grid.
+
+```json
+{
+  "format": 1,
+  "id": "ocean-friends",
+  "version": 2,
+  "title": "Ocean Friends",
+  "difficulty": "easy",
+  "pages": [
+    {
+      "id": "ocean-friends/turtle-1",
+      "title": "Sea Turtle",
+      "width": 1583,
+      "height": 2048,
+      "sections": 64,
+      "source": "https://example.com/turtle"
+    }
+  ]
+}
+```
+
+Rules that protect finished work:
+
+- A page ID never changes meaning. If the art changes, the page gets a new ID.
+- Removing a pack hides its sheets but keeps every page that a picture uses.
+- An app update never touches saved pictures.
+- Every build gets a higher version number, because Amazon [does not deliver an update without one](https://developer.amazon.com/docs/app-submission/understanding-submission).
+
+## Saving, undo and replay
+
+Each picture keeps a log of every stroke, fill, erase, undo and redo. That one log powers replay and crash recovery.
+
+**Files per picture**
+
+- `meta.json` holds the page ID, dates, the lines-on-top setting and the last log entry included in the saved paint.
+- `actions.log` holds the full log, with the brush version used for each stroke.
+- `paint.png` holds the current paint without the lines.
+- `thumb.webp` is the picture shown in My Pictures.
+
+**Saving**
+
+- The log is written as each action finishes. The paint is saved five seconds after the last action, and whenever the app closes or goes to the background.
+- Every save writes a new file first, then swaps it in, so a crash cannot leave half a picture.
+- When a picture opens, the app applies any log entries newer than the saved paint. If the paint is missing or damaged, it rebuilds the picture from the log.
+
+**Undo and redo**
+
+- A child can undo at least 30 steps in the current session.
+- Undo stores only the parts of the picture that changed, capped at 64 MB.
+
+**Replay**
+
+- Every replay lasts 10 to 30 seconds, however long the picture took.
+- Pauses and undone steps are skipped.
+- Replay ends on the saved paint, so a later brush change cannot alter finished art.
+
+## Technical approach
+
+The app is native Android in Kotlin, and the code that finds sections is shared by the tablet app and the computer tool. A sheet therefore behaves the same wherever it was processed.
+
+**Three modules**
+
+- `core` is plain Kotlin with no Android code. It holds section finding, the pack format, the action log and stroke math, so its tests run on a computer.
+- `app` is the tablet app: screens, canvas, files and the built-in packs.
+- `packtool` is the command-line tool, built on `core`.
+
+**Platform**
+
+- Target API 30, because [Fire OS 8 is based on Android 11](https://developer.amazon.com/de/docs/fire-tablets/fire-os-8.html). Support API 28 and up, because the tablet ordered in June 2022 should be a 2020 model on Fire OS 7.
+- Test builds go through Amazon’s Live App Testing to the parent profile, then [get shared to the child profile](https://developer.amazon.com/docs/in-app-purchasing/test-pending-purchases) in the Amazon Kids app.
+- Use one install route per tablet. Amazon [replaces the developer’s signature](https://developer.amazon.com/docs/app-submission/understanding-submission) with its own, so a sideloaded copy and an Amazon copy cannot update each other. Switching means uninstalling, which erases the pictures.
+
+**Canvas**
+
+- Use a custom Android view for the canvas, with paper, paint, live stroke and lines as separate layers.
+- Split the paint into 256-pixel tiles, and update only the tiles a stroke touches. Undo saves those same tiles.
+- Plan for 2 GB of RAM and a 1280 x 800 screen, which the standard 2020 and 2022 Fire HD 8 models share. A full page needs about 23 MB: 13 MB for paint, 6.5 MB for sections and 3.2 MB for lines. Undo can add up to 64 MB.
+- Android [keeps image pixels outside the normal app heap](https://developer.android.com/topic/performance/graphics/manage-memory), so track this memory directly and don’t rely on heap limits to catch problems.
+
+**Targets on the oldest tablet**
+
+- A sheet opens in under 2 seconds.
+- 95% of frames while drawing take under 33 ms.
+- A fill shows in under 200 ms.
+
+**Keep it small**
+
+- Store everything in files. V1 needs no database.
+- Add no server code, analytics, dependency injection framework or drawing engine without a written reason in the repo.
+
+## V1 build order
+
+The two riskiest parts, child profile limits and section finding, come first. Each step is one branch and one pull request, and the next step starts only when its check passes.
+
+| Step | Build | Done when |
+| --- | --- | --- |
+| 0. Tablet check | A tiny app, delivered through Amazon into a child profile, that draws, downloads a file, saves an image to photos, and opens the camera and file picker | Results for each tablet are written in `docs/device-check.md` |
+| 1. Section finder | `core` page processing and the `packtool` review page | Ten generated sheets pass automated tests, including ones with gaps, gray backgrounds and blurry lines |
+| 2. Canvas | Layers, zoom and pan, pencil, marker, lines on top | Ten minutes of steady drawing meets the frame target on the June 2022 tablet |
+| 3. All tools | Fill, stay inside, paintbrush, pattern brush, eraser, undo and redo | Automated tests confirm no paint crosses a section edge |
+| 4. Saving | Action log, autosave, recovery | Force-stopping the app 20 times loses at most the stroke in progress |
+| 5. Screens | Home, Pack, My Pictures, trash, squad characters and app icon | A child finds and reopens yesterday’s picture without help |
+| 6. Packs | Built-in packs, hiding packs, PIN and parent area | An app update adds a pack and leaves every saved picture intact |
+| 7. Replay | Replay screen, Save to Photos | A long picture and a short one both replay in 10 to 30 seconds |
+| 8. Real art and family trial | Load the real sheets, then a week of normal use, then fixes | At least 13 of 15 real sheets work, and the five biggest problems the kids hit are fixed |
+
+**Working in Claude Code**
+
+- Put this spec in the repo as `SPEC.md`, and add a short `CLAUDE.md` with the build commands, the Keep it small rules and a pointer to the spec.
+- Start each step in plan mode, give Claude that step’s row, and ask it to stop when the check passes.
+- Before step 1, have Claude read the Mystery Pixels pack loader and build setup, and list what is worth copying.
+- Have Claude generate simple line-art sheets as placeholders until the real art is ready. Keep all test sheets in the repo’s test files. Rerun them whenever page processing changes, and compare section counts and review images.
+
+## After v1
+
+Five releases lead to the full version, and each one is useful alone. The family trial may change the order.
+
+| Release | Adds | Needs first |
+| --- | --- | --- |
+| 1.1 Add on the tablet | File picker, direct image or PDF link, photo of a paper page, cleanup screen | Tablet check shows the picker and camera work in a child profile |
+| 1.2 More tools | Stamps and stickers, glitter, more patterns, color mixer, eyedropper | Nothing beyond v1 |
+| 1.3 More kinds of art | Blank canvas, mirror and kaleidoscope, scratch art | Nothing beyond v1 |
+| 1.4 Getting art out | Print, send to a home computer, backup and restore, replay as video | A place on the home network to receive files |
+| 2.0 Full version | Pick an image from a web page, color-by-number, favorites, sheet requests that a parent approves | Release 1.1 |
+
+**How the bigger features work**
+
+- **Cleanup screen:** It offers crop, rotate, line darkness and gap bridging, with every section tinted live. The parent then names the sheet and picks a pack. It uses the same `core` code as the pack tool.
+- **Paper page:** The parent drags four corners onto the page. The app straightens it, then runs the normal processing.
+- **Links:** In 1.1 the link must point straight to an image or PDF of 20 MB or less. In 2.0, a web page link shows its large images to choose from. Links are always behind the PIN.
+- **Pack downloads:** Add these only if app updates become a chore. Each pack becomes one zip in a private web folder, listed in a catalog with its version, size and SHA-256 checksum. The app downloads to a temporary folder, checks the file, rejects paths outside the pack, then moves it into place.
+- **Scratch art:** A black layer covers a rainbow or a finished picture, and the child scrapes it away.
+- **Color-by-number:** The app turns a child’s own filled-in picture into a numbered sheet for a sibling, using the color in each section.
+- **Backup:** It copies pictures and their logs to a home computer, so a replaced tablet can restore them.
+
+## Risks and open questions
+
+The biggest unknown is what an app can do inside a child profile, so step 0 tests it before anything else is built.
+
+| Risk | Effect | Plan |
+| --- | --- | --- |
+| The child profile blocks the camera, file picker or saving to photos | Release 1.1 or Save to Photos may not work there | Packs from the computer still cover adding sheets; send pictures over Wi-Fi in place of photos |
+| Real art arrives after the section finder is built | Problems that only messy web images cause show up late | Try three to five real sheets during step 1, even if they never ship |
+| Real sheets have open lines or heavy shading | Fill leaks or sections are too tiny | Adjust per-sheet settings, and skip sheets that still fail |
+| Drawing lags on older tablets | Kids stop using the brushes | Test on the oldest tablet in step 2, before building more tools |
+| The app is uninstalled or a tablet is replaced | Pictures are lost | Stay on one install route, and move backup earlier if this happens |
+
+**Open questions**
+
+- [ ] Do the tablets match their order dates? The June 2022 one should be a 2020 model on Fire OS 7. The July 2023 one is most likely a 2022 model on Fire OS 8. Check the model name in each tablet’s device settings.
+- [ ] Which 15 real sheets will be used in step 8? Include thick and thin lines, a PDF, a low-quality JPG and one very detailed page.
+- [ ] Does the full name fit under the icon on both tablets? Check during step 0.
+
+## Sources
+
+- [Fire OS 8 for Fire tablets](https://developer.amazon.com/de/docs/fire-tablets/fire-os-8.html), Amazon
+- [Fire HD 8 2022 and 2020 compared](https://liliputing.com/amazon-fire-hd-8-2022-arrives-with-a-faster-processor-and-a-100-starting-price/), Liliputing; it covers the standard models, not the Kids versions
+- [Test Pending Purchases](https://developer.amazon.com/docs/in-app-purchasing/test-pending-purchases), Amazon, for sharing a test app to a child profile
+- [Understanding Amazon Appstore submission](https://developer.amazon.com/docs/app-submission/understanding-submission), Amazon
+- [Optimize bitmap memory](https://developer.android.com/topic/performance/graphics/manage-memory), Android Developers

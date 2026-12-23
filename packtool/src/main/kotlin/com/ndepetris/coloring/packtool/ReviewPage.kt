@@ -1,6 +1,7 @@
 package com.ndepetris.coloring.packtool
 
 import com.ndepetris.coloring.core.ColorablePage
+import com.ndepetris.coloring.core.GrayImage
 import com.ndepetris.coloring.core.SheetSettings
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -9,19 +10,34 @@ import java.util.Base64
 import javax.imageio.ImageIO
 
 /** What happened to one sheet: a page, or the reason there isn't one. */
-class Reviewed(val name: String, val settings: SheetSettings?, val page: ColorablePage?, val problem: String?)
+class Reviewed(
+    val name: String,
+    val settings: SheetSettings? = null,
+    /** The sheet as it arrived, made small. */
+    val wholeSheet: GrayImage? = null,
+    /** The sheet after cropping and scaling, so it lines up with [page]. */
+    val original: GrayImage? = null,
+    val page: ColorablePage? = null,
+    val problem: String? = null,
+)
+
+/** Long edge of the small picture that shows what trimming cut off. */
+const val WHOLE_SHEET_SIZE = 700
 
 /**
  * Writes one HTML file that needs nothing else, so it can be opened from disk or sent to a phone.
  * The pictures are stored inside it, because browsers don't let a page read pixels from files on disk.
  */
-fun writeReviewPage(file: File, sheets: List<Reviewed>) {
+fun writeReviewPage(file: File, sheets: Sequence<Reviewed>) {
     val template = Reviewed::class.java.getResource("/review.html")!!.readText()
     val (before, after) = template.split("<!-- SHEETS -->")
     file.absoluteFile.parentFile.mkdirs()
     file.bufferedWriter().use { out ->
         out.write(before)
-        for (sheet in sheets) out.write(section(sheet))
+        for (sheet in sheets) {
+            out.write(section(sheet))
+            out.flush()
+        }
         out.write(after)
     }
 }
@@ -34,9 +50,12 @@ private fun section(sheet: Reviewed): String {
         "solid black ${percent(page.solidBlackShare)}. ${describe(sheet.settings!!)}"
     return """
         <section>$title$warnings<p>${escape(facts)}</p>
-        <canvas width="${page.width}" height="${page.height}" data-count="${page.sectionCount}"
+        <canvas data-width="${page.width}" data-height="${page.height}" data-count="${page.sectionCount}"
+          style="aspect-ratio: ${page.width} / ${page.height}"
+          data-original="${jpg(sheet.original!!)}"
           data-lines="${png(page) { page.lines[it].toInt() and 0xFF shl 24 }}"
           data-sections="${png(page) { 0xFF shl 24 or (page.sections[it].toInt() and 0xFFFF) }}"></canvas>
+        <details><summary>Whole sheet, before trimming</summary><img alt="" src="${jpg(sheet.wholeSheet!!)}"></details>
         </section>
     """.trimIndent() + "\n"
 }
@@ -53,6 +72,16 @@ private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;
 private fun png(page: ColorablePage, argb: (Int) -> Int): String {
     val image = BufferedImage(page.width, page.height, BufferedImage.TYPE_INT_ARGB)
     image.setRGB(0, 0, page.width, page.height, IntArray(page.width * page.height, argb), 0, page.width)
-    val bytes = ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
-    return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes)
+    return dataUrl(image, "png")
+}
+
+private fun jpg(gray: GrayImage): String {
+    val image = BufferedImage(gray.width, gray.height, BufferedImage.TYPE_BYTE_GRAY)
+    image.raster.setPixels(0, 0, gray.width, gray.height, gray.pixels)
+    return dataUrl(image, "jpeg")
+}
+
+private fun dataUrl(image: BufferedImage, format: String): String {
+    val bytes = ByteArrayOutputStream().also { ImageIO.write(image, format, it) }.toByteArray()
+    return "data:image/$format;base64," + Base64.getEncoder().encodeToString(bytes)
 }

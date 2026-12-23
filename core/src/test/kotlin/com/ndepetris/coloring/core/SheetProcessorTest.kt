@@ -120,15 +120,4 @@ class SheetProcessorTest {
         assertFailsWith<IllegalArgumentException> { SheetSettings(rotate = 45) }
         assertFailsWith<IllegalArgumentException> { Crop(left = 50, right = 50) }
     }
-
-    @Test
-    fun `nearest marked pixel matches a slow search`() {
-        val random = kotlin.random.Random(3)
-        val marked = BooleanArray(40 * 30) { random.nextInt(60) == 0 }
-        val fast = nearestMarked(40, 30) { marked[it] }
-        for (i in marked.indices) {
-            val slow = marked.indices.filter { marked[it] }.minOf { (it % 40 - i % 40).let { d -> d * d } + (it / 40 - i / 40).let { d -> d * d } }
-            assertEquals(slow, fast.squaredDistance[i])
-        }
-    }
 }

@@ -48,8 +48,19 @@ object SheetProcessor {
     /** Black thicker than this many pixels is an area, not a line. */
     private const val SOLID_BLACK_WIDTH = 24
 
-    fun process(sheet: GrayImage, settings: SheetSettings = SheetSettings()): ColorablePage {
-        val page = trim(cropAndTurn(sheet, settings), settings).scaleToLongEdge(LONG_EDGE)
+    fun process(sheet: GrayImage, settings: SheetSettings = SheetSettings()): ColorablePage =
+        findPage(prepare(sheet, settings), settings)
+
+    /** The first steps: crop, turn, trim and scale. The result lines up with the finished page. */
+    fun prepare(sheet: GrayImage, settings: SheetSettings = SheetSettings()): GrayImage {
+        val turned = cropAndTurn(sheet, settings)
+        // Big scans hold far more detail than a page can show, and trimming them whole takes a lot of memory.
+        val smaller = if (max(turned.width, turned.height) > 2 * LONG_EDGE) turned.scaleToLongEdge(2 * LONG_EDGE) else turned
+        return trim(smaller, settings).scaleToLongEdge(LONG_EDGE)
+    }
+
+    /** The remaining steps, for a sheet that [prepare] has already cropped, trimmed and scaled. */
+    fun findPage(page: GrayImage, settings: SheetSettings = SheetSettings()): ColorablePage {
         val width = page.width
         val height = page.height
         val darkness = darkness(page)

@@ -17,7 +17,7 @@ java {
 
 application {
     mainClass = "com.ndepetris.coloring.packtool.MainKt"
-    applicationDefaultJvmArgs = listOf("-Djava.awt.headless=true")
+    applicationDefaultJvmArgs = listOf("-Djava.awt.headless=true", "-Xmx1g")
 }
 
 dependencies {

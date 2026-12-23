@@ -8,8 +8,12 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.Base64
+import java.util.zip.CRC32
 import javax.imageio.ImageIO
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -18,6 +22,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class PacktoolTest {
     private val folder = createTempDirectory("sheets").toFile()
@@ -53,7 +58,7 @@ class PacktoolTest {
         File(folder, "d.webp").writeBytes(Base64.getDecoder().decode(TINY_WEBP))
         File(folder, "notes.txt").writeText("not a sheet")
 
-        val sheets = review(folder)
+        val sheets = findSheets(folder).map(::process)
         assertEquals(listOf("a.png", "b.JPG", "c.pdf-1", "c.pdf-2", "d.webp"), sheets.map { it.name })
         for (sheet in sheets) assertEquals(2, assertNotNull(sheet.page, "${sheet.name}: ${sheet.problem}").sectionCount, sheet.name)
     }
@@ -66,12 +71,41 @@ class PacktoolTest {
         File(folder, "c.png.properties").writeText("gapBrige=3")
         ImageIO.write(BufferedImage(50, 50, BufferedImage.TYPE_INT_RGB), "png", File(folder, "d.png"))
 
-        val sheets = review(folder)
+        val sheets = findSheets(folder).map(::process)
         assertEquals(listOf(true, true, true, false), sheets.map { it.problem != null })
         assertContains(sheets[2].problem!!, "gapBrige")
         val html = File(folder, "out/review.html")
-        writeReviewPage(html, sheets)
+        writeReviewPage(html, sheets.asSequence())
         assertEquals(3, "Not processed".toRegex().findAll(html.readText()).count())
+    }
+
+    @Test
+    fun `an image that is too large is refused before its pixels are loaded`() {
+        // Only the start of a PNG that claims to be 40,000 x 40,000. Loading it would fail for another reason.
+        val header = ByteArrayOutputStream()
+        DataOutputStream(header).apply {
+            write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+            writeInt(13)
+            val chunk = ByteBuffer.allocate(17).put("IHDR".toByteArray()).putInt(40_000).putInt(40_000).put(byteArrayOf(8, 0, 0, 0, 0)).array()
+            write(chunk)
+            writeInt(CRC32().apply { update(chunk) }.value.toInt())
+        }
+        File(folder, "poster.png").writeBytes(header.toByteArray())
+        assertContains(process(findSheets(folder).single()).problem!!, "40000 x 40000 is too large")
+    }
+
+    @Test
+    fun `sheets are processed one at a time, only when the page is ready for them`() {
+        ImageIO.write(BufferedImage(50, 50, BufferedImage.TYPE_INT_RGB), "png", File(folder, "a.png"))
+        val sheet = findSheets(folder).single()
+        val html = File(folder, "out/review.html")
+        var previous = 0L
+        writeReviewPage(html, (1..3).asSequence().map {
+            val written = html.length()
+            assertTrue(it == 1 || written > previous, "sheet $it started before the one before it was written")
+            previous = written
+            process(sheet)
+        })
     }
 
     @Test

@@ -16,21 +16,48 @@ private val imageTypes = setOf("png", "jpg", "jpeg", "webp")
 /** PDF pages are drawn a little larger than a finished page, so scaling down keeps lines smooth. */
 private const val PDF_LONG_EDGE = 3000f
 
+/** A letter page scanned at 600 dpi has 34 million pixels. Anything much bigger is a mistake or a poster. */
+const val MOST_PIXELS = 50_000_000L
+
 /** One page to color. A PDF gives one sheet per page. */
 class Sheet(val name: String, private val file: File, private val pdfPage: Int?) {
     /** Optional settings live next to the sheet, in a file with the sheet's name plus ".properties". */
     val settingsFile = File(file.parentFile, "${name.substringAfterLast('/')}.properties")
 
-    fun read(): GrayImage = readImage().let {
-        GrayImage.fromArgb(it.width, it.height, it.getRGB(0, 0, it.width, it.height, null, 0, it.width))
+    fun read(): GrayImage {
+        val image = readImage()
+        // One row at a time, so a big image isn't held in memory a third time.
+        val pixels = IntArray(image.width * image.height)
+        val row = IntArray(image.width)
+        for (y in 0 until image.height) {
+            image.getRGB(0, y, image.width, 1, row, 0, image.width)
+            GrayImage.fromArgb(image.width, 1, row).pixels.copyInto(pixels, y * image.width)
+        }
+        return GrayImage(image.width, image.height, pixels)
     }
 
     private fun readImage(): BufferedImage {
-        if (pdfPage == null) return ImageIO.read(file) ?: error("this image can't be read")
+        if (pdfPage == null) return readImageFile(file)
         return Loader.loadPDF(file).use { pdf ->
             val size = pdf.getPage(pdfPage).cropBox
             PDFRenderer(pdf).renderImage(pdfPage, PDF_LONG_EDGE / max(size.width, size.height))
         }
+    }
+}
+
+/** Checks the size written at the start of the file before loading any pixels. */
+private fun readImageFile(file: File): BufferedImage = ImageIO.createImageInputStream(file).use { input ->
+    val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: error("this image can't be read")
+    try {
+        reader.input = input
+        val width = reader.getWidth(0)
+        val height = reader.getHeight(0)
+        check(width.toLong() * height <= MOST_PIXELS) {
+            "$width x $height is too large. Shrink it to ${MOST_PIXELS / 1_000_000} million pixels or fewer"
+        }
+        reader.read(0)
+    } finally {
+        reader.dispose()
     }
 }
 

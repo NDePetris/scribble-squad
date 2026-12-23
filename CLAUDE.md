@@ -1,0 +1,29 @@
+# Scribble Squad
+
+A private coloring app for Fire tablets, for kids aged 6 to 10. `SPEC.md` is the plan. Read it before you start a step.
+
+## Build
+
+Needs JDK 17 or newer and the Android SDK (platform 36), found through `ANDROID_HOME` or `local.properties`.
+
+- `./gradlew assembleDebug` builds a test copy.
+- `./gradlew assembleDebug lintDebug testDebugUnitTest` is what GitHub Actions runs on every pull request.
+- `./gradlew assembleRelease` builds `app/build/outputs/apk/release/app-release.apk` for Amazon. Without `keystore.properties` it is named `app-release-unsigned.apk` and can't be uploaded.
+
+`docs/amazon-upload.md` covers uploading and installing.
+
+## Keep it small
+
+- Store everything in files. V1 needs no database.
+- Add no server code, analytics, dependency injection framework or drawing engine without a written reason in the repo.
+
+## Rules that protect the kids' pictures
+
+- Never change the app ID, `com.ndepetris.coloring`.
+- Raise `versionCode` in `app/build.gradle.kts` for every upload, build from a clean commit, and add a row to the upload log in `docs/amazon-upload.md`.
+- Never commit `keystore.properties` or a `.jks` file.
+
+## How to work
+
+- Build one step of "V1 build order" at a time, on one branch with one pull request. Start in plan mode and stop when the step's check passes.
+- Step 0 is a throwaway screen. Step 2 replaces it.

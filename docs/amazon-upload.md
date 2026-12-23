@@ -60,7 +60,7 @@ sha256sum app-release.apk
 | versionCode | versionName | Source commit | APK SHA-256 | Where it went |
 | --- | --- | --- | --- | --- |
 | 1 | 0.0.1 | `32b01ad` (the APK itself says `cd544a9`, because it was built just before that commit) | `413d4ea3a458e7d43b66b6286a6338cd71bd0c7a6800482458096ce67da9d964` | Pixel 9 Pro, installed directly |
-| 2 | 0.0.2 | `d3257d0` | `c5ae38ed04c533b5c90d18176916088e7cc5ed8c5d5a02ec2444169b6a49fcdf` | Built for both Fire tablets, not uploaded yet |
+| 2 | 0.0.2 | `d3257d0` | `c5ae38ed04c533b5c90d18176916088e7cc5ed8c5d5a02ec2444169b6a49fcdf` | Pixel 9 Pro (Android 17), installed directly: all checks passed. Not on the Fire tablets yet |
 
 ## Signing key
 

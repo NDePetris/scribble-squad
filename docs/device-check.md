@@ -21,7 +21,7 @@ If something is blocked, try the matching setting in the Amazon Kids parent sett
 | Save photo | Tap Save photo, and allow access if asked. Copy the line | | |
 | Saved photo, child | Is the drawing in the child's Photos? | | |
 | Saved photo, parent | Is it in the parent profile's Photos? | | |
-| Camera | Tap Camera, take a photo and accept it. Copy the line | | |
+| Camera | Open the tablet's Camera app once first, to clear any welcome screens. Then tap Camera, take a photo and accept it. Copy the line | | |
 | Settings changed | Any parent setting you changed to make something work | | |
 | Anything odd | | | |
 

@@ -2,7 +2,9 @@
 
 Run this **inside the child's profile** on each tablet, connected to Wi-Fi. First put any picture on the child's profile that this app didn't make, such as a photo from the Camera app or a screenshot (press power and volume down). The file picker check uses it.
 
-The app shows a result line for each button. Copy it here, or take a photo of the screen.
+The app opens on a coloring sheet. Tap **Tablet check** for the checks in the first table.
+
+The check screen shows a result line for each button. Copy it here, or take a photo of the screen.
 
 If something is blocked, try the matching setting in the Amazon Kids parent settings, such as camera or photo access. Write down what you changed.
 
@@ -28,6 +30,22 @@ If something is blocked, try the matching setting in the Amazon Kids parent sett
 "OK" means it worked. "FAILED" gives the reason. "CLOSED without a picture" means nothing came back, so note whether the camera or picker opened at all. "INTERRUPTED" means the check never finished, so it says nothing about the tablet. Run it again.
 
 "Decoded" means the app read the whole image, not only its size. The camera check asks for a full-size photo, written to the app's own storage, which is what release 1.1 needs.
+
+## Drawing speed (step 2)
+
+Do this on the coloring sheet, not the check screen. The June 2022 tablet is the one that decides.
+
+1. Tap the line at the top of the screen to restart the count.
+2. Draw until it shows 10 minutes of drawing time. Only time with a finger down counts. Switch between pencil and marker, use every size, zoom in and out, and scribble fast for some of it.
+3. Take a photo of that line. **At least 95.0% of frames must be under 33 ms.**
+
+| | June 2022 tablet | July 2023 tablet |
+| --- | --- | --- |
+| Date and app version | | |
+| Line at the top | | |
+| Does the line keep up with the finger? | | |
+| Does two-finger zoom work, without leaving marks? | | |
+| Does a resting hand stay ignored? | | |
 
 ## What the results decide
 

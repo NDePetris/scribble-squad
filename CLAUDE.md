@@ -29,4 +29,5 @@ Needs JDK 17 or newer and the Android SDK (platform 36), found through `ANDROID_
 ## How to work
 
 - Build one step of "V1 build order" at a time, on one branch with one pull request. Start in plan mode and stop when the step's check passes.
-- Step 0 is a throwaway screen. Step 2 replaces it.
+- Step 0 is a throwaway screen, `CheckActivity`, behind the **Tablet check** button. Delete it, its button and `DrawView` once both Fire tablets pass.
+- `app/src/main/assets/lines.png` is the lines of the generated `09-under-the-sea` sheet. Packs replace it in step 6.

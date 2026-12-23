@@ -18,8 +18,8 @@ android {
         applicationId = "com.ndepetris.coloring" // Never change: a new ID loses saved pictures.
         minSdk = 28 // Fire OS 7
         targetSdk = 30 // Fire OS 8
-        versionCode = 2 // Raise for every upload, or Amazon won't deliver it.
-        versionName = "0.0.2"
+        versionCode = 3 // Raise for every upload, or Amazon won't deliver it.
+        versionName = "0.0.3"
     }
 
     signingConfigs {
@@ -45,6 +45,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":core"))
+
     // Only for FileProvider, the standard way to let the camera app write a full-size photo.
     implementation("androidx.core:core:1.17.0")
 }

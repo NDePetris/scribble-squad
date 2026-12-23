@@ -22,6 +22,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The step 0 check, opened from the coloring screen until both Fire tablets pass. -->
+        <activity
+            android:name=".CheckActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
 
         <!-- Lets the tablet's camera app write its photo into this app's cache. -->
         <provider

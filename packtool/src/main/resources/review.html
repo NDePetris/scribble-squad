@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scribble Squad sheet review</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 16px; color: #222; background: #f4f4f1; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 8px; margin: 24px 0; padding: 16px; }
+  h1 { font-size: 24px; } h2 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+  p { margin: 8px 0; } .warning { background: #fff1c9; border-radius: 4px; padding: 6px 10px; }
+  canvas { display: block; -webkit-tap-highlight-color: transparent; width: 100%; border: 1px solid #ddd; cursor: pointer; }
+  .controls { position: sticky; top: 0; background: #f4f4f1; padding: 8px 0; }
+  button { font: inherit; min-height: 44px; padding: 0 14px; border: 1px solid #888; border-radius: 6px; background: #fff; }
+  button[aria-pressed="true"] { background: #3a2e8c; color: #fff; }
+  details { margin-top: 12px; } summary { min-height: 32px; cursor: pointer; } img { max-width: 100%; border: 1px solid #ddd; }
+</style>
+</head>
+<body>
+<h1>Sheet review</h1>
+<p><b>All sections</b> gives each section its own tint, so a leak shows as one color crossing a line.
+<b>Tap to fill</b> starts blank and colors the section you tap, the way the app will.
+<b>Original</b> shows the sheet before processing. Switch between it and the others to spot details that went missing.</p>
+<p>A sheet on this page has only been processed. It isn't approved until a person has looked at it.</p>
+<div class="controls">
+  <button id="all" aria-pressed="true">All sections</button>
+  <button id="tap" aria-pressed="false">Tap to fill</button>
+  <button id="original" aria-pressed="false">Original</button>
+  <button id="lines" aria-pressed="true">Lines</button>
+</div>
+<!-- SHEETS -->
+<script>
+// The golden angle keeps section numbers that are close together far apart in color.
+const tint = (n, light) => {
+  const h = (n * 137.508) % 360 / 60, l = light + (n % 3) * 0.07, c = (1 - Math.abs(2 * l - 1)) * 0.75;
+  const x = c * (1 - Math.abs(h % 2 - 1)), m = l - c / 2;
+  const rgb = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h)];
+  return rgb.map(v => Math.round((v + m) * 255));
+};
+const button = id => document.getElementById(id);
+const on = id => button(id).getAttribute('aria-pressed') === 'true';
+const press = (id, value) => button(id).setAttribute('aria-pressed', value);
+const load = src => new Promise((done, fail) => { const i = new Image(); i.onload = () => done(i); i.onerror = fail; i.src = src; });
+
+class Sheet {
+  constructor(canvas) {
+    this.canvas = canvas; this.filled = new Map(); this.taps = 0; this.wanted = false;
+    this.width = +canvas.dataset.width; this.height = +canvas.dataset.height;
+    canvas.onclick = event => this.tap(event);
+  }
+  async open() {
+    this.wanted = true;
+    const { width, height, canvas } = this;
+    const [sections, lines, original] = await Promise.all(['sections', 'lines', 'original'].map(name => load(canvas.dataset[name])));
+    if (!this.wanted || this.sections) return;
+    canvas.width = width; canvas.height = height;
+    this.context = canvas.getContext('2d', { willReadFrequently: true });
+    this.context.drawImage(sections, 0, 0);
+    const data = this.context.getImageData(0, 0, width, height).data;
+    this.lines = lines; this.original = original;
+    this.sections = new Uint16Array(width * height);
+    for (let i = 0; i < this.sections.length; i++) this.sections[i] = data[i * 4 + 1] << 8 | data[i * 4 + 2];
+    this.draw();
+  }
+  close() {
+    this.wanted = false;
+    this.sections = this.lines = this.original = this.context = null;
+    this.canvas.width = this.canvas.height = 0;
+  }
+  tap(event) {
+    if (!on('tap') || !this.sections) return;
+    const x = Math.floor(event.offsetX * this.width / this.canvas.clientWidth);
+    const y = Math.floor(event.offsetY * this.height / this.canvas.clientHeight);
+    const n = this.sections[Math.min(this.height - 1, y) * this.width + Math.min(this.width - 1, x)];
+    if (this.filled.has(n)) this.filled.delete(n); else this.filled.set(n, tint(++this.taps, 0.55));
+    this.draw();
+  }
+  draw() {
+    if (!this.sections) return;
+    if (on('original')) { this.context.drawImage(this.original, 0, 0); return; }
+    const all = on('all'), image = this.context.createImageData(this.width, this.height), out = image.data;
+    const colors = Array.from({ length: +this.canvas.dataset.count + 1 }, (_, n) => all ? tint(n, 0.62) : this.filled.get(n) || [255, 255, 255]);
+    for (let i = 0; i < this.sections.length; i++) {
+      const color = colors[this.sections[i]];
+      out[i * 4] = color[0]; out[i * 4 + 1] = color[1]; out[i * 4 + 2] = color[2]; out[i * 4 + 3] = 255;
+    }
+    this.context.putImageData(image, 0, 0);
+    if (on('lines')) this.context.drawImage(this.lines, 0, 0);
+  }
+}
+
+// Sheets open as they come near the screen and close as they leave, because each one takes a lot of memory.
+const sheets = new Map([...document.querySelectorAll('canvas')].map(c => [c, new Sheet(c)]));
+const watcher = new IntersectionObserver(entries => entries.forEach(entry => {
+  const sheet = sheets.get(entry.target);
+  if (entry.isIntersecting) sheet.open(); else sheet.close();
+}), { rootMargin: '600px' });
+sheets.forEach((_, canvas) => watcher.observe(canvas));
+const redraw = () => sheets.forEach(sheet => sheet.draw());
+const views = ['all', 'tap', 'original'];
+views.forEach(view => button(view).onclick = () => { views.forEach(v => press(v, v === view)); redraw(); });
+button('lines').onclick = () => { press('lines', !on('lines')); redraw(); };
+</script>
+</body>
+</html>

@@ -42,7 +42,33 @@ Follow [device-check.md](device-check.md) on both tablets.
 
 ## Later uploads
 
-Raise `versionCode`, build again, then use **Add upcoming version** on the same test. Never uninstall the app once it holds real pictures.
+1. Raise `versionCode` and `versionName`, and commit. Build only from a clean commit: `git status` shows no changes.
+2. Run `./gradlew assembleRelease` and add a row to the upload log.
+3. Use **Add upcoming version** on the same test.
+
+Never uninstall the app once it holds real pictures.
+
+## Upload log
+
+The release APK records the commit it was built from. To read it, and the checksum:
+
+```
+unzip -p app-release.apk META-INF/version-control-info.textproto
+sha256sum app-release.apk
+```
+
+| versionCode | versionName | Source commit | APK SHA-256 | Where it went |
+| --- | --- | --- | --- | --- |
+| 1 | 0.0.1 | `32b01ad` (the APK itself says `cd544a9`, because it was built just before that commit) | `413d4ea3a458e7d43b66b6286a6338cd71bd0c7a6800482458096ce67da9d964` | Pixel 9 Pro, installed directly |
+
+## Signing key
+
+- **What:** `upload.jks` and `keystore.properties`, which holds its password. Both are ignored by git and must never be committed.
+- **Who has it:** Nick owns it. The working copy is in the private project files, in the `signing` folder. To build a release, copy both files to the top of the repo.
+- **Backup:** Nick keeps a second copy of both files outside the project, such as in a password manager. Date backed up: ____
+- **Check a backup:** `keytool -list -v -keystore upload.jks` should show this SHA-256 certificate fingerprint:
+  `81:05:94:74:1B:34:7D:AB:71:C3:9B:02:8F:0C:7A:03:D1:8C:E1:B2:23:99:1A:DE:89:F3:62:3E:73:E1:09:8C`
+- **If it is lost or leaked:** Amazon replaces this signature with its own before delivery, so installed copies and saved pictures don't depend on it. Amazon's pages don't say whether it accepts an update signed with a different key, so ask Amazon support before switching.
 
 ## Sources
 

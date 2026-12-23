@@ -34,7 +34,7 @@ The full version adds three ways to bring in sheets on the tablet itself, more k
 - Lines on top starts on, and each picture remembers its own setting.
 - The app works in portrait and landscape, because most sheets are portrait and tablet stands are landscape.
 - Drawing is designed for fingers and basic rubber-tip styluses, with no pressure sensitivity.
-- The app has its own repo and reuses ideas from Mystery Pixels, not shared code.
+- The app has its own repo. It has content packs like the puzzle packs in Mystery Pixels, but shares no code or setup with it.
 - There are no accounts, ads, analytics or purchases.
 
 ## Scope
@@ -231,7 +231,7 @@ The two riskiest parts, child profile limits and section finding, come first. Ea
 | Step | Build | Done when |
 | --- | --- | --- |
 | 0. Tablet check | A tiny app, delivered through Amazon into a child profile, that draws, downloads a file, saves an image to photos, and opens the camera and file picker | Results for each tablet are written in `docs/device-check.md` |
-| 1. Section finder | `core` page processing and the `packtool` review page | Ten generated sheets pass automated tests, including ones with gaps, gray backgrounds and blurry lines |
+| 1. Section finder | `core` page processing and the `packtool` review page | Ten generated sheets pass automated tests, including ones with gaps, gray backgrounds and blurry lines. Three to five representative real sheets also pass on the review page: every area a child would tap is its own section and none leaks, using per-sheet settings only and no hand editing of the images |
 | 2. Canvas | Layers, zoom and pan, pencil, marker, lines on top | Ten minutes of steady drawing meets the frame target on the June 2022 tablet |
 | 3. All tools | Fill, stay inside, paintbrush, pattern brush, eraser, undo and redo | Automated tests confirm no paint crosses a section edge |
 | 4. Saving | Action log, autosave, recovery | Force-stopping the app 20 times loses at most the stroke in progress |
@@ -244,8 +244,7 @@ The two riskiest parts, child profile limits and section finding, come first. Ea
 
 - Put this spec in the repo as `SPEC.md`, and add a short `CLAUDE.md` with the build commands, the Keep it small rules and a pointer to the spec.
 - Start each step in plan mode, give Claude that step’s row, and ask it to stop when the check passes.
-- Before step 1, have Claude read the Mystery Pixels pack loader and build setup, and list what is worth copying.
-- Have Claude generate simple line-art sheets as placeholders until the real art is ready. Keep all test sheets in the repo’s test files. Rerun them whenever page processing changes, and compare section counts and review images.
+- Have Claude generate simple line-art sheets as placeholders until the real art is ready. Keep generated test sheets in the repo’s test files. The repo is public, so keep real sheets found online out of it and load them from a local folder. Rerun both whenever page processing changes, and compare section counts and review images.
 
 ## After v1
 
@@ -276,7 +275,7 @@ The biggest unknown is what an app can do inside a child profile, so step 0 test
 | Risk | Effect | Plan |
 | --- | --- | --- |
 | The child profile blocks the camera, file picker or saving to photos | Release 1.1 or Save to Photos may not work there | Packs from the computer still cover adding sheets; send pictures over Wi-Fi in place of photos |
-| Real art arrives after the section finder is built | Problems that only messy web images cause show up late | Try three to five real sheets during step 1, even if they never ship |
+| Real art arrives after the section finder is built | Problems that only messy web images cause show up late | Step 1 passes only once three to five real sheets work, even if they never ship |
 | Real sheets have open lines or heavy shading | Fill leaks or sections are too tiny | Adjust per-sheet settings, and skip sheets that still fail |
 | Drawing lags on older tablets | Kids stop using the brushes | Test on the oldest tablet in step 2, before building more tools |
 | The app is uninstalled or a tablet is replaced | Pictures are lost | Stay on one install route, and move backup earlier if this happens |

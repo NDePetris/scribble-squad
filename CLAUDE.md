@@ -7,7 +7,7 @@ A private coloring app for Fire tablets, for kids aged 6 to 10. `SPEC.md` is the
 Needs JDK 17 or newer and the Android SDK (platform 36), found through `ANDROID_HOME` or `local.properties`.
 
 - `./gradlew assembleDebug` builds a test copy.
-- `./gradlew lint` checks the code.
+- `./gradlew assembleDebug lintDebug testDebugUnitTest` is what GitHub Actions runs on every pull request.
 - `./gradlew assembleRelease` builds `app/build/outputs/apk/release/app-release.apk` for Amazon. Without `keystore.properties` it is named `app-release-unsigned.apk` and can't be uploaded.
 
 `docs/amazon-upload.md` covers uploading and installing.
@@ -20,7 +20,7 @@ Needs JDK 17 or newer and the Android SDK (platform 36), found through `ANDROID_
 ## Rules that protect the kids' pictures
 
 - Never change the app ID, `com.ndepetris.coloring`.
-- Raise `versionCode` in `app/build.gradle.kts` for every upload.
+- Raise `versionCode` in `app/build.gradle.kts` for every upload, build from a clean commit, and add a row to the upload log in `docs/amazon-upload.md`.
 - Never commit `keystore.properties` or a `.jks` file.
 
 ## How to work

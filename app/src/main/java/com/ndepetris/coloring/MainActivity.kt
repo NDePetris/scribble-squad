@@ -110,6 +110,7 @@ class MainActivity : Activity() {
     }
 
     private fun buttonRow(buttons: List<TrayButton>) = LinearLayout(this).apply {
+        isBaselineAligned = false // Or a two-line label pushes its button down.
         for (button in buttons) {
             addView(button)
             trayButtons += button

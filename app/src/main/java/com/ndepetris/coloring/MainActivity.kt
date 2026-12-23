@@ -8,9 +8,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.MediaStore
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -90,14 +92,24 @@ class MainActivity : Activity() {
         val copy = drawView.bitmap.copy(Bitmap.Config.ARGB_8888, false)
         check(SAVE) {
             val name = "scribble-check-${System.currentTimeMillis()}.png"
+            // Android 9 keeps the file name only if it is given a full path.
+            @Suppress("DEPRECATION")
+            val oldPath = if (Build.VERSION.SDK_INT <= 28) {
+                "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)}/$name"
+            } else {
+                null
+            }
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                oldPath?.let { put(MediaStore.Images.Media.DATA, it) }
             }
             val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: error("the photo library refused the picture")
             val written = contentResolver.openOutputStream(uri)?.use { copy.compress(Bitmap.CompressFormat.PNG, 100, it) }
             if (written != true) error("the picture could not be written")
+            // Android 9 also needs a scan to fill in the date and size, or photo apps may not list it.
+            oldPath?.let { MediaScannerConnection.scanFile(this, arrayOf(it), null, null) }
             "$name, read back as ${describeImage(uri)}. Now look for it in Photos"
         }
     }

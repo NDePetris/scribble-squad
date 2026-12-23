@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "scribble-squad"
-include(":app")
+include(":app", ":core", ":packtool")

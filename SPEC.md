@@ -102,9 +102,9 @@ Every pixel on a page belongs to exactly one section, including the pixels under
 
 1. Load a PNG, JPG, WebP or PDF. Turn transparent areas white, and treat each PDF page as its own sheet.
 2. Trim empty margins and scale the long edge to 2,048 pixels, which prints at about 185 dpi on letter paper.
-3. Separate lines from paper by comparing each area with its surroundings, so gray backgrounds and shadows don’t count as lines. Keep the soft line edges for display.
+3. Separate lines from paper by comparing each area with its surroundings, so gray backgrounds and shadows don’t count as lines. A faint, thin stretch counts if it continues a proper line. Keep the soft line edges for display.
 4. Remove specks.
-5. On a hidden copy, thicken the lines slightly to bridge small gaps. The lines a child sees do not change.
+5. On a hidden copy, thicken the lines slightly to bridge small gaps. The lines a child sees do not change. An opening only counts as a gap if the shapes on both sides are clearly wider than it, so long, thin shapes stay whole.
 6. Label each enclosed area as a section. Areas that touch only at a corner stay separate.
 7. Drop areas too small to tap, under about 200 pixels.
 8. Assign every remaining pixel, including lines and dropped areas, to its nearest section.

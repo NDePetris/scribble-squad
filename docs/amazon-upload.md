@@ -7,7 +7,7 @@ Button names come from Amazon's help pages as of December 2026 and may differ sl
 - `app-release.apk`, the signed app
 - `icon-512.png`, for the app icon field
 
-The icon is in the Scribble Squad project's files, in the `step-0` folder. The newest app is in `step-2`, named `scribble-squad-0.0.3.apk`.
+The icon is in the Scribble Squad project's files, in the `step-0` folder. The newest app is in `step-2`, named `scribble-squad-0.0.4.apk`.
 
 Don't also copy the APK onto a tablet by hand. Amazon re-signs the app, so a hand-installed copy and an Amazon copy can't update each other.
 
@@ -62,6 +62,7 @@ sha256sum app-release.apk
 | 1 | 0.0.1 | `32b01ad` (the APK itself says `cd544a9`, because it was built just before that commit) | `413d4ea3a458e7d43b66b6286a6338cd71bd0c7a6800482458096ce67da9d964` | Pixel 9 Pro, installed directly |
 | 2 | 0.0.2 | `d3257d0` | `c5ae38ed04c533b5c90d18176916088e7cc5ed8c5d5a02ec2444169b6a49fcdf` | Pixel 9 Pro (Android 17), installed directly: all checks passed. Not on the Fire tablets yet |
 | 3 | 0.0.3 | `92ccbba` | `56c585ae554a3d0e402c5195ad052b123cdfef173a11f5178ce2c2818d07bfc8` | Pixel 9 Pro, installed directly: drawing worked, 100% of 4,268 frames under 33 ms. Not on the Fire tablets yet |
+| 4 | 0.0.4 | `99f21b0` | `20edd5e9565fb6db45e93cbc23ade4a97df45c69aade9e97fb74aea3bbf6ec85` | Built for the Fire tablet test. Not installed yet |
 
 ## Signing key
 

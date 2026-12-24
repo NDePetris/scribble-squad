@@ -85,4 +85,14 @@ class DrawingSpeedTest {
         speed.settle()
         assertEquals(0, speed.frames)
     }
+
+    @Test
+    fun `a fill is timed from the finger lifting and isn't a drawing frame`() {
+        speed.drew(103 * ms, filledAt = 40 * ms)
+        speed.report(100 * ms, 105 * ms, 20 * ms)
+        frame(200, 10)
+        assertEquals(80 * ms, speed.slowestFill)
+        assertEquals(1, speed.frames)
+        assertEquals(100.0, speed.percentOnTime)
+    }
 }

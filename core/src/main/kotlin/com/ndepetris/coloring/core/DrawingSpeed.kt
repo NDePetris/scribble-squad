@@ -10,7 +10,10 @@ package com.ndepetris.coloring.core
  * All times are in nanoseconds on the clock of System.nanoTime. Drawing and reports use different threads.
  */
 class DrawingSpeed {
-    private val unreported = ArrayDeque<Long>()
+    /** A frame waiting for its report. [filledAt] is when a child lifted the finger to fill, or 0 for a stroke. */
+    private class Drawn(val time: Long, val filledAt: Long)
+
+    private val unreported = ArrayDeque<Drawn>()
 
     private var onTime = 0
 
@@ -28,23 +31,32 @@ class DrawingSpeed {
     var slowest = 0L
         private set
 
+    /** The longest wait from lifting the finger to seeing the fill. The target is under 200 ms. */
+    @get:Synchronized
+    var slowestFill = 0L
+        private set
+
     /** Rounded down to a tenth, so that 94.99 can't pass for 95. */
     @get:Synchronized
     val percentOnTime: Double
         get() = if (frames == 0) 0.0 else (onTime * 1000L / frames) / 10.0
 
-    /** The canvas drew a change to a stroke. */
+    /** The canvas drew a change to a stroke, or a fill that a child asked for at [filledAt]. */
     @Synchronized
-    fun drew(time: Long) {
-        unreported += time
+    fun drew(time: Long, filledAt: Long = 0) {
+        unreported += Drawn(time, filledAt)
     }
 
     /** Android's report. The app did its part of the frame between [start] and [drawn], and it took [total] to show. */
     @Synchronized
     fun report(start: Long, drawn: Long, total: Long) {
-        while (unreported.isNotEmpty() && unreported.first() < start) lose()
-        if (unreported.isEmpty() || unreported.first() > drawn) return // Not a drawing frame.
-        unreported.removeFirst()
+        while (unreported.isNotEmpty() && unreported.first().time < start) lose()
+        if (unreported.isEmpty() || unreported.first().time > drawn) return // Not a drawing frame.
+        val filledAt = unreported.removeFirst().filledAt
+        if (filledAt != 0L) { // Fills have their own target.
+            slowestFill = maxOf(slowestFill, start + total - filledAt)
+            return
+        }
         frames++
         if (total < SLOW) onTime++
         slowest = maxOf(slowest, total)
@@ -63,10 +75,11 @@ class DrawingSpeed {
         frames = 0
         lost = 0
         slowest = 0
+        slowestFill = 0
     }
 
     private fun lose() {
-        unreported.removeFirst()
+        if (unreported.removeFirst().filledAt != 0L) return
         frames++
         lost++
     }

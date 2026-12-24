@@ -1,0 +1,61 @@
+package com.ndepetris.coloring.core
+
+import java.io.DataInputStream
+import java.io.EOFException
+import java.io.InputStream
+
+/** The section number of every pixel on a page, row by row. Every pixel has one, also those under the lines. */
+class SectionMap(val width: Int, val height: Int, private val sections: ShortArray) {
+    init {
+        require(sections.size == width * height) { "${sections.size} numbers don't fit a page of $width x $height" }
+    }
+
+    /** The section at a spot, or at the nearest pixel if the spot is off the page. */
+    fun at(x: Float, y: Float): Int {
+        val column = x.toInt().coerceIn(0, width - 1)
+        val row = y.toInt().coerceIn(0, height - 1)
+        return sections[row * width + column].toInt() and 0xFFFF
+    }
+
+    /**
+     * Marks the pixels of [section] in a square of the page with 255 and the rest with 0.
+     * Returns how many are marked. The part of a square that hangs off the page is never marked.
+     */
+    fun mask(section: Int, left: Int, top: Int, size: Int, mask: ByteArray): Int {
+        mask.fill(0)
+        val wanted = section.toShort()
+        val columns = minOf(size, width - left)
+        var count = 0
+        for (y in 0 until minOf(size, height - top)) {
+            val from = (top + y) * width + left
+            for (x in 0 until columns) {
+                if (sections[from + x] == wanted) {
+                    mask[y * size + x] = -1
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    companion object {
+        /** Reads `sections.bin`: one 16-bit number per pixel, low byte first. */
+        fun read(input: InputStream, width: Int, height: Int): SectionMap {
+            val row = ByteArray(width * 2)
+            val sections = ShortArray(width * height)
+            val data = DataInputStream(input)
+            for (y in 0 until height) {
+                try {
+                    data.readFully(row)
+                } catch (e: EOFException) {
+                    throw IllegalArgumentException("The section file ends at row $y of $height", e)
+                }
+                for (x in 0 until width) {
+                    sections[y * width + x] = ((row[2 * x].toInt() and 0xFF) or (row[2 * x + 1].toInt() shl 8)).toShort()
+                }
+            }
+            require(data.read() == -1) { "The section file is too long for a page of $width x $height" }
+            return SectionMap(width, height, sections)
+        }
+    }
+}

@@ -6,8 +6,8 @@ import kotlin.test.assertEquals
 class TouchRulesTest {
     private val log = mutableListOf<String>()
     private val touch = TouchRules(object : TouchRules.Actions {
-        override fun startStroke(x: Float, y: Float) { log += "start $x,$y" }
-        override fun moveStroke(x: Float, y: Float) { log += "move $x,$y" }
+        override fun startStroke(x: Float, y: Float, time: Long) { log += "start $x,$y" }
+        override fun moveStroke(x: Float, y: Float, time: Long) { log += "move $x,$y" }
         override fun finishStroke() { log += "finish" }
         override fun cancelStroke() { log += "cancel" }
         override fun pinch(fromX: Float, fromY: Float, toX: Float, toY: Float, factor: Float) {
@@ -144,8 +144,8 @@ class TouchRulesTest {
             pinch(400f, 500f, 400f, 500f, zoom)
         }
         val rules = TouchRules(object : TouchRules.Actions {
-            override fun startStroke(x: Float, y: Float) = Unit
-            override fun moveStroke(x: Float, y: Float) = Unit
+            override fun startStroke(x: Float, y: Float, time: Long) = Unit
+            override fun moveStroke(x: Float, y: Float, time: Long) = Unit
             override fun finishStroke() = Unit
             override fun cancelStroke() = Unit
             override fun pinch(fromX: Float, fromY: Float, toX: Float, toY: Float, factor: Float) =

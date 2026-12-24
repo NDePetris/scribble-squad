@@ -9,8 +9,8 @@ import kotlin.math.max
  */
 class TouchRules(private val actions: Actions) {
     interface Actions {
-        fun startStroke(x: Float, y: Float)
-        fun moveStroke(x: Float, y: Float)
+        fun startStroke(x: Float, y: Float, time: Long)
+        fun moveStroke(x: Float, y: Float, time: Long)
         fun finishStroke()
         fun cancelStroke()
         fun pinch(fromX: Float, fromY: Float, toX: Float, toY: Float, factor: Float)
@@ -43,7 +43,7 @@ class TouchRules(private val actions: Actions) {
             else -> {
                 drawing = finger
                 strokeStart = time
-                actions.startStroke(x, y)
+                actions.startStroke(x, y, time)
             }
         }
     }
@@ -53,7 +53,7 @@ class TouchRules(private val actions: Actions) {
         val finger = drawing
         if (finger?.id == id) {
             when {
-                !palm -> if (x != finger.x || y != finger.y) actions.moveStroke(x, y)
+                !palm -> if (x != finger.x || y != finger.y) actions.moveStroke(x, y, time)
                 time - strokeStart <= SECOND_FINGER_MS -> cancel() // A palm lands small and then spreads.
                 else -> { // Keep what the child drew, and ignore the palm from here on.
                     drawing = null

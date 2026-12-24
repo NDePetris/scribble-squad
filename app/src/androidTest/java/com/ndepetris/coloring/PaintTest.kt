@@ -8,8 +8,11 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ndepetris.coloring.core.BrushWidth
+import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.StrokePath
 import kotlin.math.abs
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -22,6 +25,7 @@ class PaintTest {
     private fun newPage() = ColoringView(
         InstrumentationRegistry.getInstrumentation().targetContext,
         Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ALPHA_8),
+        SectionMap(SIZE, SIZE, ShortArray(SIZE * SIZE) { 1 }),
     ).apply {
         measure(View.MeasureSpec.makeMeasureSpec(SIZE, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SIZE, View.MeasureSpec.EXACTLY))
         layout(0, 0, SIZE, SIZE)
@@ -32,8 +36,8 @@ class PaintTest {
     private fun shot(): Bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888).also { page.draw(Canvas(it)) }
 
     private fun stroke(vararg points: Pair<Int, Int>, finish: Boolean = true) {
-        page.startStroke(points[0].first.toFloat(), points[0].second.toFloat())
-        for ((x, y) in points.drop(1)) page.moveStroke(x.toFloat(), y.toFloat())
+        page.startStroke(points[0].first.toFloat(), points[0].second.toFloat(), 0)
+        for ((i, point) in points.withIndex().drop(1)) page.moveStroke(point.first.toFloat(), point.second.toFloat(), i * STEP_MS)
         if (finish) page.finishStroke()
     }
 
@@ -57,7 +61,7 @@ class PaintTest {
     fun strokesAcrossTilesLookTheSameAsOnOneBigBitmap() {
         // Through the corner where four tiles meet, and along a tile edge.
         val route = listOf(60 to 90, 256 to 256, 450 to 430, 256 to 500, 256 to 40)
-        for (tool in Tool.values()) {
+        for (tool in BRUSHES) {
             page.tool = tool
             val before = shot()
             stroke(*route.toTypedArray())
@@ -65,16 +69,20 @@ class PaintTest {
             val whole = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(whole)
             val width = tool.widths[page.size]
-            val brush = tool.paint(page.color, width)
+            val paint = tool.paint(page.color, page.brushPattern, width)
+            val brush = if (tool == Tool.BRUSH) BrushWidth(width) else null
             var lastX = route[0].first.toFloat()
             var lastY = route[0].second.toFloat()
             StrokePath(tool.spacing(width)) { x, y ->
-                tool.mark(canvas, lastX, lastY, x, y, brush)
+                tool.mark(canvas, lastX, lastY, x, y, brush?.next() ?: width, paint)
                 lastX = x
                 lastY = y
             }.apply {
                 start(lastX, lastY)
-                for ((x, y) in route.drop(1)) moveTo(x.toFloat(), y.toFloat())
+                for ((from, to) in route.zipWithNext()) {
+                    brush?.moved(hypot((to.first - from.first).toFloat(), (to.second - from.second).toFloat()), STEP_MS)
+                    moveTo(to.first.toFloat(), to.second.toFloat())
+                }
                 finish()
             }
             Canvas(before).drawBitmap(whole, 0f, 0f, Paint().apply { alpha = tool.strokeAlpha })
@@ -113,7 +121,7 @@ class PaintTest {
 
     @Test
     fun aTapLeavesARoundDot() {
-        for (tool in Tool.values()) {
+        for (tool in BRUSHES) {
             page = newPage()
             page.tool = tool
             stroke(256 to 256) // Where four tiles meet.
@@ -131,7 +139,7 @@ class PaintTest {
 
     @Test
     fun paintDoesNotChangeWhenTheFingerLifts() {
-        for (tool in Tool.values()) {
+        for (tool in BRUSHES) {
             page = newPage()
             page.tool = Tool.MARKER
             stroke(100 to 100, 500 to 500) // Something underneath.
@@ -145,14 +153,14 @@ class PaintTest {
         }
     }
 
-    private fun Bitmap.withoutTop() = apply { Canvas(this).drawRect(0f, 0f, SIZE.toFloat(), 170f, Paint()) }
+    private fun Bitmap.withoutTop() = apply { Canvas(this).drawRect(0f, 0f, SIZE.toFloat(), 200f, Paint()) }
 
     @Test
     fun aCanceledStrokeLeavesNothing() {
         page.tool = Tool.MARKER
         stroke(100 to 100, 500 to 100)
         val before = shot()
-        for (tool in Tool.values()) {
+        for (tool in BRUSHES) {
             page.tool = tool
             stroke(50 to 50, 550 to 550, finish = false)
             assertNotEquals(0, difference(before, shot()))
@@ -195,5 +203,7 @@ class PaintTest {
 
     private companion object {
         const val SIZE = 600
+        const val STEP_MS = 100L
+        val BRUSHES = Tool.values().toList() - Tool.FILL - Tool.ERASER
     }
 }

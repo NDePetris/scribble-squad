@@ -48,6 +48,9 @@ class MainActivity : Activity() {
     private var openingTime = 0L
     private var slowestCopy = 0L
 
+    /** True while [savePaint] waits and must not be put off. */
+    private var isPaintUrgent = false
+
     /** When the readout last changed. Only the measuring thread uses it. */
     private var shownAt = 0L
 
@@ -144,19 +147,22 @@ class MainActivity : Activity() {
 
     /** The log has every action already. The paint makes the picture open faster, and is a second copy. */
     private fun savePaintSoon() {
+        if (isPaintUrgent) return // More actions can't put it off.
         val saver = picture!!.saver
+        isPaintUrgent = saver.needsPaint || saver.actionsSincePaint >= MOST_ACTIONS_TO_REPEAT
         main.removeCallbacks(savePaint)
         // Not at once, so that the action itself shows first.
-        val isUrgent = saver.needsPaint || saver.actionsSincePaint >= MOST_ACTIONS_TO_REPEAT
-        main.postDelayed(savePaint, if (isUrgent) 100 else SAVE_PAINT_MS)
+        main.postDelayed(savePaint, if (isPaintUrgent) 100 else SAVE_PAINT_MS)
     }
 
     private val savePaint = Runnable { savePaint() }
 
     private fun savePaint() {
         val open = picture ?: return
+        isPaintUrgent = false
         if (!open.saver.isPaintBehind) return
         if (open.saver.isSavingPaint) {
+            isPaintUrgent = true
             main.postDelayed(savePaint, 1000)
             return
         }

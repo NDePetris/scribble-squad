@@ -45,8 +45,10 @@ class PictureStore(
         files.folder.listFiles().orEmpty().filter { it.name.endsWith(Disk.UNFINISHED) }.forEach(disk::delete)
         val logs = files.logs()
         val paints = files.paints()
-        for (baseline in logs) {
-            val scan = attempt { files.scanLog(baseline, paints, canPaint) } ?: continue
+        // The log that knows the most goes first. If two know the same, the newer one does.
+        val scans = logs.mapNotNull { attempt { files.scanLog(it, paints, canPaint) } }.sortedByDescending { it.last }
+        for (scan in scans) {
+            val baseline = scan.baseline
             for (number in paints) {
                 // Paint from after the end of the log: the log is damaged or has a gap, and the paint knows more.
                 val isNewer = number > scan.last

@@ -3,8 +3,10 @@ package com.ndepetris.coloring.core
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.Random
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
@@ -88,7 +90,7 @@ class PictureStoreTest {
             if (picture.tiles.isNotEmpty()) {
                 val pixels = ByteArray(PaintTile.BYTES)
                 picture.tiles.single().read(pixels)
-                paint = java.nio.ByteBuffer.wrap(pixels).getInt()
+                paint = ByteBuffer.wrap(pixels).getInt()
             }
             picture.replay(::apply)
             seen[saver.completed] = paint
@@ -125,7 +127,7 @@ class PictureStoreTest {
         }
 
         fun save() {
-            if (!saver.isSavingPaint) saver.savePaint(listOf(PaintTile(0, ByteArray(PaintTile.BYTES).also { java.nio.ByteBuffer.wrap(it).putInt(paint) })))
+            if (!saver.isSavingPaint) saver.savePaint(listOf(PaintTile(0, ByteArray(PaintTile.BYTES).also { ByteBuffer.wrap(it).putInt(paint) })))
         }
     }
 
@@ -321,6 +323,78 @@ class PictureStoreTest {
             assertEquals(left, files.paints().size)
         }
         assertEquals(2, files.folder.list()!!.count { it.endsWith(".damaged") })
+    }
+
+    /** The checksums are right, so only unpacking the pixels shows that something is wrong. */
+    private fun breakPixels(files: PictureFiles, number: Int) {
+        val saved = files.readPaint(number)
+        val junk = PaintTile.decode(ByteBuffer.allocate(105).putInt(0).put(1).put(ByteArray(100) { 0x55 }).rewind() as ByteBuffer)
+        files.writePaint(SavedPaint(number, saved.info, listOf(junk)), Disk())
+    }
+
+    @Test
+    fun `paint that can't be unpacked falls back to older paint and then to the log`() {
+        val canvas = Canvas(store().startNew(sheet))
+        canvas.session()
+        val files = PictureFiles(canvas.picture.folder)
+        for (left in listOf(1, 0)) {
+            breakPixels(files, files.paints().first())
+            val again = reopen()
+            assertEquals(canvas.picture.folder, again.picture.folder)
+            assertEquals(canvas.paint, again.paint)
+            assertEquals(left, files.paints().size)
+        }
+    }
+
+    @Test
+    fun `old paint that is saved after a gap never hides newer actions`() {
+        var crash = 0
+        do {
+            crash++
+            root.listFiles()!!.forEach { it.deleteRecursively() }
+            val disk = ShakyDisk()
+            val canvas = Canvas(store(disk).startNew(sheet))
+            canvas.saver.firstRetryMs = 60_000
+            canvas.paint(1)
+            canvas.paint(2)
+            settle()
+            // While the writing thread is busy: the paint is copied, two more actions finish, and then the log gets a gap.
+            val busy = CountDownLatch(1)
+            thread.execute { busy.await() }
+            canvas.save()
+            canvas.paint(4)
+            canvas.paint(5)
+            canvas.saver.mostWaitingBytes = 0
+            canvas.paint(7)
+            assertTrue(canvas.saver.needsPaint)
+            disk.crashAt = disk.steps + crash
+            busy.countDown()
+            settle()
+            val durable = canvas.saver.durable
+            if (crash > 3) assertEquals(4, durable, "the actions reached the log")
+            val again = reopen()
+            assertTrue(canvas.seen.any { it.key >= durable && it.value == again.paint }, "after step $crash, $durable actions were safe")
+            again.paint(77)
+            if (again.saver.needsPaint) again.save()
+            waitUntilSafe(again)
+            assertEquals(again.paint, reopen().paint, "going on after step $crash")
+        } while (disk.isDead)
+        assertTrue(crash > 5, "only $crash steps")
+    }
+
+    @Test
+    fun `the log that knows the most wins over a newer one that is behind`() {
+        val canvas = Canvas(store().startNew(sheet))
+        canvas.paint(1)
+        canvas.paint(2)
+        canvas.save()
+        settle()
+        canvas.paint(4)
+        canvas.paint(5)
+        settle()
+        val files = PictureFiles(canvas.picture.folder)
+        files.log(2).writeBytes(files.logStart(2, canvas.picture.info))
+        assertEquals(canvas.paint, reopen().paint)
     }
 
     @Test

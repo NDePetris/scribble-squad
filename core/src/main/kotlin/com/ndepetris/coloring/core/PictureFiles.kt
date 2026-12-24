@@ -90,6 +90,9 @@ internal class PictureFiles(val folder: File) {
             val tiles = List(count) { (file.next(PaintTile.BYTES + 100) ?: throw DamagedException("Tiles are missing")).decode(PaintTile::decode) }
             if (file.next(1) != null) throw DamagedException("The paint file is too long")
             val places = tiles.map { it.index }
+            // Unpacks everything once, so that broken pixels show up while there is still other paint to choose.
+            val pixels = ByteArray(PaintTile.BYTES)
+            tiles.forEach { it.read(pixels) }
             if (places != places.distinct().sorted() || places.any { it !in 0 until PaintTile.countOn(info.sheet) }) throw DamagedException("Tiles are out of place")
             SavedPaint(number, info, tiles)
         } catch (e: CutShortException) {

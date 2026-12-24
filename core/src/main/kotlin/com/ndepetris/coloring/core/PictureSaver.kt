@@ -217,8 +217,9 @@ class PictureSaver internal constructor(
         synchronized(this) { newPaint = null }
     }
 
-    /** After a gap. The paint is safe already, so nothing that the old log says is needed to open the picture. */
+    /** After a gap. Only paint with every finished action may start a new log, because the old log can hold newer ones. */
     private fun startLog(paint: SavedPaint) {
+        if (synchronized(this) { completed } != paint.number) return
         val start = files.logStart(paint.number, paint.info)
         disk.replace(files.log(paint.number)) { disk.write(it, start) }
         synchronized(this) {

@@ -31,6 +31,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             field = value
             saver?.setLinesOnTop(value)
             invalidate()
+            onPainted(false)
         }
 
     /** Knows which frames showed new paint. */
@@ -39,7 +40,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     /** Keeps the picture. Without one, nothing is saved. */
     var saver: PictureSaver? = null
 
-    /** Runs when a stroke ends, however it ends, and after a fill, undo or redo. Says if the chosen color was used. */
+    /** Runs when a stroke ends, however it ends, and after a fill, undo, redo or change of [linesOnTop]. Says if the chosen color was used. */
     var onPainted: (usedColor: Boolean) -> Unit = {}
 
     val canUndo get() = painting.canUndo

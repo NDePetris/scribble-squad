@@ -48,6 +48,7 @@ class ColoringView(context: Context, private val lines: Bitmap, sections: Sectio
     /** Memory held by the paint, sections and printed lines, and by the undo copies. */
     val pageBytes get() = painting.paintBytes + lines.allocationByteCount
     val undoBytes get() = painting.undoBytes
+    val mostUndoBytes get() = painting.mostUndoBytes
 
     /** Time spent drawing, for the speed readout. */
     val strokeTime get() = finishedTime + if (!isDrawing) 0 else SystemClock.uptimeMillis() - strokeStart
@@ -74,9 +75,6 @@ class ColoringView(context: Context, private val lines: Bitmap, sections: Sectio
     private var fillAt: Pair<Float, Float>? = null
     private var touchTime = 0L
 
-    /** When the finger lifted for a fill that isn't on the screen yet, in nanoseconds. */
-    private var filledAt = 0L
-
     /** True when a stroke has changed since the last frame. */
     private var strokeChanged = false
 
@@ -99,9 +97,8 @@ class ColoringView(context: Context, private val lines: Bitmap, sections: Sectio
         if (!linesOnTop) canvas.drawBitmap(lines, 0f, 0f, ink)
         painting.drawOn(canvas)
         if (linesOnTop) canvas.drawBitmap(lines, 0f, 0f, ink)
-        if (strokeChanged || filledAt != 0L) speed.drew(System.nanoTime(), filledAt)
+        speed.drew(System.nanoTime(), strokeChanged)
         strokeChanged = false
-        filledAt = 0
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -160,7 +157,7 @@ class ColoringView(context: Context, private val lines: Bitmap, sections: Sectio
         val spot = fillAt
         if (spot != null) {
             fillAt = null
-            if (painting.fill(spot.first, spot.second, color, fillPattern)) filledAt = touchTime * 1_000_000
+            if (painting.fill(spot.first, spot.second, color, fillPattern)) speed.filled(touchTime * 1_000_000)
             invalidate()
             onPainted(true)
         } else {

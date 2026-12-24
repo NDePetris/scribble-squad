@@ -151,12 +151,13 @@ class MainActivity : Activity() {
         val widest = page.widestTouch
         Handler(measuring.looper).post {
             val info = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
-            val text = "\nMB of memory: app %d, native %d, graphics %d, page %d, undo %d. Widest touch %.0f dp.".format(
+            val text = "\nMB of memory: app %d, native %d, graphics %d, page %d, undo %d of %d. Widest touch %.0f dp.".format(
                 info.totalPss / 1024,
                 info.getMemoryStat("summary.native-heap").toInt() / 1024,
                 info.getMemoryStat("summary.graphics").toInt() / 1024,
                 canvas / (1024 * 1024),
                 undo / (1024 * 1024),
+                page.mostUndoBytes / (1024 * 1024),
                 widest,
             )
             main.post {
@@ -176,7 +177,12 @@ class MainActivity : Activity() {
             "%.1f%% of %d frames under 33 ms, slowest %d ms, %d unreported."
                 .format(speeds.percentOnTime, speeds.frames, speeds.slowest / 1_000_000, speeds.lost)
         }
-        val fill = if (speeds.slowestFill == 0L) "" else " Slowest fill %d ms.".format(speeds.slowestFill / 1_000_000)
+        val fill = if (speeds.fills == 0) {
+            ""
+        } else {
+            " Fills: %d made, %d measured, %d slow, %d unreported, slowest %d ms."
+                .format(speeds.fills, speeds.measuredFills, speeds.slowFills, speeds.lostFills, speeds.slowestFill / 1_000_000)
+        }
         speed.text = time + share + fill + memory
     }
 

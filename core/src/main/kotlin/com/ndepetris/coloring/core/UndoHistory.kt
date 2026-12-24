@@ -1,7 +1,8 @@
 package com.ndepetris.coloring.core
 
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.zip.Deflater
 import java.util.zip.Inflater
 
@@ -13,7 +14,7 @@ class TileCopy(pixels: ByteArray) {
 
     /** Memory held. */
     @get:Synchronized
-    val byteCount get() = (raw ?: packed!!).size
+    val byteCount get() = (raw ?: packed)?.size ?: 0
 
     /** Fills [into] with the pixels. */
     @Synchronized
@@ -33,6 +34,13 @@ class TileCopy(pixels: ByteArray) {
         inflater.end()
     }
 
+    /** Lets go of the pixels, also if packing them is still waiting. */
+    @Synchronized
+    internal fun drop() {
+        raw = null
+        packed = null
+    }
+
     internal fun pack() {
         val pixels = synchronized(this) { raw } ?: return
         val deflater = Deflater(Deflater.BEST_SPEED)
@@ -46,6 +54,7 @@ class TileCopy(pixels: ByteArray) {
         if (!smaller) return
         val result = buffer.copyOf(count)
         synchronized(this) {
+            if (raw == null) return // Dropped in the meantime.
             packed = result
             raw = null
         }
@@ -55,24 +64,31 @@ class TileCopy(pixels: ByteArray) {
 /** What some tiles held at one moment. A null copy is an empty tile. */
 class Change(val tiles: Map<Int, TileCopy?>) {
     val byteCount get() = tiles.values.sumOf { it?.byteCount ?: 0 }
-    internal var packing: Future<*>? = null
+
+    /** Waiting to be packed, or being packed. */
+    @Volatile
+    internal var packing: Runnable? = null
 }
 
 /**
- * The steps a child can take back in this session. Copies are packed so that many fit in [mostBytes].
- * If they still don't, the oldest steps go first. Use it from one thread.
+ * The steps a child can take back in this session. Copies are packed on another thread so that many fit in
+ * [mostBytes]. Drawing never waits for that. Copies that aren't packed yet count in full, and if there is too
+ * little room, the farthest redo steps go first and then the oldest undo steps. Use it from one thread.
  */
-class UndoHistory(private val mostBytes: Long) {
+class UndoHistory(mostBytes: Long) {
+    /** Leaves room for the one tile being packed, which may belong to a step that is already gone. */
+    private val room = mostBytes - WORKSPACE
     private val past = ArrayDeque<Change>()
     private val future = ArrayDeque<Change>()
 
     val canUndo get() = past.isNotEmpty()
     val canRedo get() = future.isNotEmpty()
     val byteCount get() = (past + future).sumOf { it.byteCount.toLong() }
+    val isPacking get() = (past + future).any { it.packing != null }
 
     /** Call this with what the tiles held before a new step. The steps that were undone are gone from then on. */
     fun add(before: Change) {
-        future.clear()
+        while (future.isNotEmpty()) drop(future.removeFirst())
         past += before
         pack(before)
         fit()
@@ -84,7 +100,9 @@ class UndoHistory(private val mostBytes: Long) {
     fun redo(swap: (Change) -> Change) = step(future, past, swap)
 
     private fun step(from: ArrayDeque<Change>, to: ArrayDeque<Change>, swap: (Change) -> Change): Boolean {
-        val replaced = swap(from.removeLastOrNull() ?: return false)
+        val change = from.removeLastOrNull() ?: return false
+        val replaced = swap(change)
+        drop(change)
         to += replaced
         pack(replaced)
         fit()
@@ -92,21 +110,47 @@ class UndoHistory(private val mostBytes: Long) {
     }
 
     private fun pack(change: Change) {
-        change.packing = packer.submit { change.tiles.values.forEach { it?.pack() } }
+        val work = Runnable {
+            try {
+                change.tiles.values.forEach { it?.pack() }
+            } catch (_: OutOfMemoryError) {
+                // The rest stays unpacked and counts in full, which is better than closing the app.
+            }
+            change.packing = null
+        }
+        change.packing = work
+        packer.execute(work)
     }
 
-    /** Waits for packing only when there is too little room without it. */
+    /** Also takes it out of the packing queue, so only steps that can still be used wait there. */
+    private fun drop(change: Change) {
+        change.packing?.let(packer::remove)
+        change.tiles.values.forEach { it?.drop() }
+    }
+
     private fun fit() {
-        if (byteCount > mostBytes) (past + future).forEach { it.packing?.get() }
-        while (past.size > MOST_STEPS || byteCount > mostBytes) {
-            if (past.size > 1) past.removeFirst() else if (future.isNotEmpty()) future.removeFirst() else break
+        while (past.size > MOST_STEPS || byteCount > room) {
+            // Undo matters more than redo, but the nearest step each way goes last.
+            val far = when {
+                future.size > 1 -> future
+                past.size > 1 -> past
+                future.isNotEmpty() -> future
+                else -> past
+            }
+            drop(far.removeFirstOrNull() ?: return)
         }
-        if (byteCount > mostBytes) past.clear() // One step alone is too big.
     }
 
     companion object {
         const val MOST_BYTES = 64L * 1024 * 1024
         private const val MOST_STEPS = 100
-        private val packer = Executors.newSingleThreadExecutor { work -> Thread(work, "undo").apply { isDaemon = true } }
+
+        /** The pixels of a 256 x 256 tile, and as much again for the result. */
+        internal const val WORKSPACE = 2L * 256 * 256 * 4
+
+        private val packer = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, LinkedBlockingQueue()) { work ->
+            Thread(work, "undo").apply { isDaemon = true }
+        }
+        internal val waiting get() = packer.queue.size
     }
 }

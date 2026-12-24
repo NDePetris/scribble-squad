@@ -10,7 +10,7 @@ Needs JDK 17 or newer and the Android SDK (platform 36), found through `ANDROID_
 - `./gradlew :core:test :packtool:test` tests the section finder and the pack tool.
 - `./gradlew -q :packtool:run --args="review sheets"` builds the review page. `docs/sheets.md` explains it.
 - `./gradlew connectedDebugAndroidTest` tests the paint on a connected device or emulator. It uninstalls the app afterward, so never run it on a tablet that holds pictures.
-- `./gradlew assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest :core:test :packtool:test` is what GitHub Actions runs on every pull request. It compiles the paint tests but doesn't run them.
+- `./gradlew assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest :core:test :packtool:test` is what GitHub Actions runs on every pull request. A second job runs the paint tests on an Android 9 emulator. Both must pass before a merge.
 - `./gradlew assembleRelease` builds `app/build/outputs/apk/release/app-release.apk` for Amazon. Without `keystore.properties` it is named `app-release-unsigned.apk` and can't be uploaded.
 
 `docs/amazon-upload.md` covers uploading and installing.

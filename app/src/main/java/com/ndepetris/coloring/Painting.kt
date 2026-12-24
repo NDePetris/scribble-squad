@@ -7,6 +7,7 @@ import com.ndepetris.coloring.core.BrushWidth
 import com.ndepetris.coloring.core.Change
 import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.StrokePath
+import com.ndepetris.coloring.core.TileCopy
 import com.ndepetris.coloring.core.UndoHistory
 import kotlin.math.hypot
 
@@ -14,7 +15,7 @@ import kotlin.math.hypot
 data class Brush(val tool: Tool, val color: Int, val pattern: Pattern, val size: Int, val stayInside: Boolean)
 
 /** All paint on one page: strokes, fills, and taking them back. Positions are in page pixels. */
-class Painting(private val sections: SectionMap) {
+class Painting(private val sections: SectionMap, val mostUndoBytes: Long = MOST_UNDO_BYTES) {
     private val paint = PaintLayer(sections.width, sections.height)
 
     /** The stroke being drawn. It joins the paint when it is finished. */
@@ -24,14 +25,14 @@ class Painting(private val sections: SectionMap) {
     /** Children often stay in one section for a while, so the last mask is kept. */
     private var lastMask: SectionMask? = null
 
-    /** Android gives each app a limited heap, which the undo copies share with everything else. */
-    private val history = UndoHistory(minOf(UndoHistory.MOST_BYTES, Runtime.getRuntime().maxMemory() / 3))
+    private val history = UndoHistory(mostUndoBytes)
 
     private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
 
     val canUndo get() = history.canUndo
     val canRedo get() = history.canRedo
     val undoBytes get() = history.byteCount
+    val isPackingUndo get() = history.isPacking
     val paintBytes get() = paint.byteCount + live.byteCount + (lastMask?.byteCount ?: 0) + sections.width * sections.height * 2
 
     private inner class Stroke(brush: Brush, private var x: Float, private var y: Float, private var time: Long) {
@@ -118,8 +119,7 @@ class Painting(private val sections: SectionMap) {
         stroke = null
         // There is nothing to erase from an empty tile.
         val touched = if (done.erases) live.used.intersect(paint.used.toSet()) else live.used
-        if (touched.isNotEmpty()) history.add(copy(touched))
-        live.moveTo(paint, touched, done.joining)
+        change(touched) { live.moveTo(paint, touched, done.joining) }
     }
 
     fun cancelStroke() {
@@ -132,7 +132,6 @@ class Painting(private val sections: SectionMap) {
         if (x < 0 || y < 0 || x >= sections.width || y >= sections.height) return false
         val mask = maskOf(sections.at(x, y))
         val touched = (0 until paint.tileCount).filter(mask::covers)
-        history.add(copy(touched))
         val fill = Paint().apply {
             this.color = color
             shader = pattern.shader(color)
@@ -142,8 +141,16 @@ class Painting(private val sections: SectionMap) {
             canvas.drawPaint(fill)
             mask.trim(canvas, tile)
         }
-        live.replace(paint)
+        change(touched) { live.replace(paint) }
         return true
+    }
+
+    /** Paints on some tiles. Only tiles that then look different can be undone, and if none does, it isn't a step. */
+    private fun change(tiles: Iterable<Int>, paintThem: () -> Unit) {
+        val before = tiles.associateWith(paint::copy)
+        paintThem()
+        val changed = before.filter { (tile, copy) -> paint.differs(tile, copy) }
+        if (changed.isNotEmpty()) history.add(Change(changed.mapValues { (_, pixels) -> pixels?.let(::TileCopy) }))
     }
 
     /** Nothing happens in the middle of a stroke. */
@@ -157,7 +164,7 @@ class Painting(private val sections: SectionMap) {
         return replaced
     }
 
-    private fun copy(tiles: Iterable<Int>) = Change(tiles.associateWith(paint::copy))
+    private fun copy(tiles: Iterable<Int>) = Change(tiles.associateWith { tile -> paint.copy(tile)?.let(::TileCopy) })
 
     private fun maskOf(section: Int): SectionMask =
         lastMask?.takeIf { it.section == section } ?: SectionMask(sections, section, paint).also { lastMask = it }
@@ -173,5 +180,10 @@ class Painting(private val sections: SectionMap) {
             paint.drawOn(canvas, plain)
             if (current != null) live.drawOn(canvas, current.joining)
         }
+    }
+
+    private companion object {
+        /** Android gives each app a limited heap, which the undo copies share with everything else. */
+        val MOST_UNDO_BYTES = minOf(UndoHistory.MOST_BYTES, Runtime.getRuntime().maxMemory() / 3)
     }
 }

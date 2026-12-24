@@ -26,6 +26,21 @@ class SectionMapTest {
     }
 
     @Test
+    fun `a pixel without a section is refused`() {
+        val e = assertFailsWith<IllegalArgumentException> { SectionMap(3, 2, shortArrayOf(1, 1, 2, 1, 0, 2)) }
+        assertEquals("Pixel 1, 1 has no section", e.message)
+        assertFailsWith<IllegalArgumentException> { SectionMap.read(ByteArray(12).inputStream(), 3, 2) }
+    }
+
+    @Test
+    fun `impossible sizes are refused, also when they would overflow`() {
+        for ((width, height) in listOf(0 to 0, 0 to 5, -1 to -6, 2049 to 1, 65536 to 65536)) {
+            assertFailsWith<IllegalArgumentException> { SectionMap(width, height, ShortArray(0)) }
+            assertFailsWith<IllegalArgumentException> { SectionMap.read(ByteArray(0).inputStream(), width, height) }
+        }
+    }
+
+    @Test
     fun `a mask marks one section and nothing off the page`() {
         val mask = ByteArray(4) { 9 }
         assertEquals(3, map.mask(1, 0, 0, 2, mask))

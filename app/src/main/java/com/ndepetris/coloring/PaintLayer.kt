@@ -22,6 +22,9 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
     private val tiles = arrayOfNulls<Tile>(columns * rows)
     private val spare = ArrayList<Tile>()
 
+    /** One tile's pixels, reused so that comparing and undoing create little garbage. */
+    private val scratch by lazy { ByteArray(TILE_BYTES) }
+
     /** Memory held by the tiles, including emptied ones kept for later. */
     val byteCount get() = (tiles.count { it != null } + spare.size) * TILE_BYTES
 
@@ -77,19 +80,23 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
     fun clear() = tiles.indices.forEach(::empty)
 
     /** The exact pixels of a tile, or null if it is empty. */
-    fun copy(tile: Int): TileCopy? = tiles[tile]?.let {
-        val pixels = ByteArray(TILE_BYTES)
-        it.bitmap.copyPixelsToBuffer(ByteBuffer.wrap(pixels))
-        TileCopy(pixels)
+    fun copy(tile: Int): ByteArray? = tiles[tile]?.let {
+        ByteArray(TILE_BYTES).also { pixels -> it.bitmap.copyPixelsToBuffer(ByteBuffer.wrap(pixels)) }
+    }
+
+    /** Whether a tile looks different from an earlier [copy] of it. */
+    fun differs(tile: Int, copy: ByteArray?): Boolean {
+        val bitmap = tiles[tile]?.bitmap ?: return copy != null
+        bitmap.copyPixelsToBuffer(ByteBuffer.wrap(scratch))
+        return if (copy == null) scratch.any { it != 0.toByte() } else !scratch.contentEquals(copy)
     }
 
     fun restore(tile: Int, copy: TileCopy?) {
         if (copy == null) {
             empty(tile)
         } else {
-            val pixels = ByteArray(TILE_BYTES)
-            copy.read(pixels)
-            getOrMake(tile).bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
+            copy.read(scratch)
+            getOrMake(tile).bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(scratch))
         }
     }
 

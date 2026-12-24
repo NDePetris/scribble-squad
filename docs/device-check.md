@@ -38,7 +38,7 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 1. Close the app fully and open it again. Tap **Memory** and take a photo of the top of the screen.
 2. Tap **Restart**.
 3. Draw until it shows 10 minutes. Only time with a finger down counts. Use every tool and size, turn stay inside off for a while, zoom in and out, scribble fast for some of it, and paint in every part of the page.
-4. Fill the background a few times, once with a pattern. Lift your finger and wait two seconds. Take a photo. **At least 95.0% of frames must be under 33 ms.**
+4. Fill the background a few times, once with a pattern. Lift your finger and wait two seconds. Take a photo. **At least 95.0% of frames must be under 33 ms. For fills, slow and unreported must both be 0.**
 5. Tap **Memory** and take another photo.
 6. Rest the side of your hand on the page, alone and while drawing. Tap **Memory** again and note the widest touch.
 
@@ -46,7 +46,7 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 | --- | --- | --- |
 | Date and app version | | |
 | Frames under 33 ms, slowest, unreported | | |
-| Slowest fill. The target is under 200 ms | | |
+| Fills: made, measured, slow, unreported, slowest | | |
 | Memory after opening: app, native, graphics, page, undo | | |
 | Memory after 10 minutes: app, native, graphics, page, undo | | |
 | Does the line keep up with the finger? | | |
@@ -58,9 +58,9 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 
 - Only frames that show new paint count. If Android never reports how long one took, it is "unreported" and counts as slow.
 - "App" is all the memory the app uses. "Native" holds the pictures, and "graphics" is the screen chip's share. Some tablets report graphics as 0.
-- "Slowest fill" runs from lifting the finger to the fill being on the screen.
+- A fill is timed from lifting the finger to the fill being on the screen, and is slow from 200 ms. If Android never reports it, it is "unreported" and doesn't pass, because nobody knows how long it took.
 - "Page" is what the canvas should need: up to about 36 MB on this sheet (12 for paint, 12 for the stroke being drawn, 6 for sections, 3 for lines and up to 3 for staying inside).
-- "Undo" is the copies that undo and redo use. It stays under 64 MB, or a third of what the tablet allows one app if that is less.
+- "Undo" is the copies that undo and redo use, and the most they may use: 64 MB, or a third of what the tablet allows one app if that is less.
 
 **Resting hands**
 

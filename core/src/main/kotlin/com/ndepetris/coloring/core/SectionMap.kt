@@ -4,10 +4,16 @@ import java.io.DataInputStream
 import java.io.EOFException
 import java.io.InputStream
 
-/** The section number of every pixel on a page, row by row. Every pixel has one, also those under the lines. */
+/**
+ * The section number of every pixel on a page, row by row. Every pixel has one, also those under the lines.
+ * Numbers run from 1 to 65535. A 0 would be a pixel without a section, which means the map is damaged.
+ */
 class SectionMap(val width: Int, val height: Int, private val sections: ShortArray) {
     init {
+        checkSize(width, height)
         require(sections.size == width * height) { "${sections.size} numbers don't fit a page of $width x $height" }
+        val missing = sections.indexOf(0)
+        require(missing == -1) { "Pixel ${missing % width}, ${missing / width} has no section" }
     }
 
     /** The section at a spot, or at the nearest pixel if the spot is off the page. */
@@ -39,8 +45,15 @@ class SectionMap(val width: Int, val height: Int, private val sections: ShortArr
     }
 
     companion object {
+        /** Also keeps width times height from overflowing. */
+        private fun checkSize(width: Int, height: Int) {
+            val sizes = 1..SheetProcessor.LONG_EDGE
+            require(width in sizes && height in sizes) { "A page can't be $width x $height" }
+        }
+
         /** Reads `sections.bin`: one 16-bit number per pixel, low byte first. */
         fun read(input: InputStream, width: Int, height: Int): SectionMap {
+            checkSize(width, height)
             val row = ByteArray(width * 2)
             val sections = ShortArray(width * height)
             val data = DataInputStream(input)

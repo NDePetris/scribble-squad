@@ -190,6 +190,64 @@ class SectionPaintTest {
         walk(painting::redo, seen)
     }
 
+    /** Runs a step that shouldn't change anything, right after an undo. */
+    private fun assertIsNoStep(what: String, step: () -> Unit) {
+        painting.fill(10f, 10f, Color.RED, Pattern.SOLID)
+        assertTrue(painting.undo())
+        val before = pixels()
+        val bytes = painting.undoBytes
+        step()
+        assertArrayEquals(what, before, pixels())
+        assertTrue("$what lost the redo step", painting.canRedo)
+        assertTrue("$what used memory for undo", painting.undoBytes <= bytes) // Packing may have made it less.
+    }
+
+    @Test
+    fun whatChangesNothingIsNotAStep() {
+        fun erase() = scribble(brush(Tool.ERASER, inside = false), 300, 300)
+        assertIsNoStep("erasing an empty page", ::erase)
+        assertIsNoStep("a cancelled stroke") {
+            scribble(brush(Tool.MARKER), 300, 300, finish = false)
+            painting.cancelStroke()
+        }
+        assertFalse(painting.canUndo)
+
+        assertIsNoStep("a stroke beside the page") {
+            painting.startStroke(brush(Tool.MARKER), -300f, 300f, 0)
+            painting.moveStroke(-200f, 300f, 60)
+            painting.finishStroke()
+        }
+
+        for (pattern in listOf(Pattern.STARS, Pattern.SOLID)) {
+            painting.fill(300f, 300f, Color.BLUE, pattern)
+            assertIsNoStep("the same $pattern again") { painting.fill(300f, 300f, Color.BLUE, pattern) }
+        }
+        assertIsNoStep("a marker over its own solid color") {
+            painting.startStroke(brush(Tool.MARKER).copy(color = Color.BLUE), 300f, 300f, 0)
+            painting.finishStroke()
+        }
+        // A tile that holds paint, but none under the eraser.
+        val empty = sections.indices.first { sections[it] != section(300, 300) && it % SIZE / 256 == 1 && it / SIZE / 256 == 1 }
+        assertIsNoStep("erasing beside the paint") {
+            painting.startStroke(brush(Tool.ERASER), (empty % SIZE).toFloat(), (empty / SIZE).toFloat(), 0)
+            painting.finishStroke()
+        }
+        assertTrue(painting.undo())
+        assertTrue(painting.undo())
+        assertFalse("there were only two steps", painting.canUndo)
+        assertTrue(pixels().all { it == 0 })
+    }
+
+    @Test
+    fun aStepOnTopOfUnchangedPaintUndoesOnlyItself() {
+        painting.fill(300f, 300f, Color.BLUE, Pattern.SOLID)
+        val before = pixels()
+        painting.fill(300f, 300f, Color.BLUE, Pattern.SOLID)
+        painting.fill(300f, 300f, Color.GREEN, Pattern.SOLID)
+        assertTrue(painting.undo())
+        assertArrayEquals(before, pixels())
+    }
+
     @Test
     fun thePrintedLinesSurviveTheEraser() {
         val lines = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ALPHA_8).apply { Canvas(this).drawRect(290f, 0f, 310f, SIZE.toFloat(), Paint()) }

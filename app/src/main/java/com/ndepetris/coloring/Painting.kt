@@ -3,8 +3,11 @@ package com.ndepetris.coloring
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import com.ndepetris.coloring.core.Action
 import com.ndepetris.coloring.core.BrushWidth
 import com.ndepetris.coloring.core.Change
+import com.ndepetris.coloring.core.PaintTile
+import com.ndepetris.coloring.core.Picture
 import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.StrokePath
 import com.ndepetris.coloring.core.TileCopy
@@ -15,12 +18,13 @@ import kotlin.math.hypot
 data class Brush(val tool: Tool, val color: Int, val pattern: Pattern, val size: Int, val stayInside: Boolean)
 
 /** All paint on one page: strokes, fills, and taking them back. Positions are in page pixels. */
-class Painting(private val sections: SectionMap, val mostUndoBytes: Long = MOST_UNDO_BYTES) {
+class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST_UNDO_BYTES) {
     private val paint = PaintLayer(sections.width, sections.height)
 
     /** The stroke being drawn. It joins the paint when it is finished. */
     private val live = PaintLayer(sections.width, sections.height)
     private var stroke: Stroke? = null
+    private var isReplaying = false
 
     /** Children often stay in one section for a while, so the last mask is kept. */
     private var lastMask: SectionMask? = null
@@ -35,7 +39,13 @@ class Painting(private val sections: SectionMap, val mostUndoBytes: Long = MOST_
     val isPackingUndo get() = history.isPacking
     val paintBytes get() = paint.byteCount + live.byteCount + (lastMask?.byteCount ?: 0) + sections.width * sections.height * 2
 
-    private inner class Stroke(brush: Brush, private var x: Float, private var y: Float, private var time: Long) {
+    private inner class Stroke(private val brush: Brush, private var x: Float, private var y: Float, private var time: Long) {
+        /** What the stroke is made from, for saving it. */
+        private val startTime = time
+        private var positions = FloatArray(256)
+        private var times = IntArray(128)
+        private var count = 0
+
         private val tool = brush.tool
         private val fullWidth = tool.widths[brush.size]
         private val marks = tool.paint(brush.color, brush.pattern, fullWidth)
@@ -68,15 +78,33 @@ class Painting(private val sections: SectionMap, val mostUndoBytes: Long = MOST_
         }
 
         init {
+            remember()
             path.start(x, y)
             trim()
         }
 
+        private fun remember() {
+            if (count == times.size) {
+                positions = positions.copyOf(count * 4)
+                times = times.copyOf(count * 2)
+            }
+            positions[2 * count] = x
+            positions[2 * count + 1] = y
+            times[count++] = (time - startTime).toInt()
+        }
+
+        fun toAction() = Action.Stroke(
+            tool.id, Tool.LOOK, brush.color, brush.pattern.id, brush.size, brush.stayInside,
+            positions.copyOf(count * 2), times.copyOf(count),
+        )
+
         fun moveTo(toX: Float, toY: Float, at: Long) {
+            if (count == Action.MOST_POINTS) return // Many minutes without lifting. The next stroke paints again.
             brushWidth?.moved(hypot(toX - x, toY - y), at - time)
             x = toX
             y = toY
             time = at
+            remember()
             path.moveTo(toX, toY)
             trim()
         }
@@ -113,13 +141,14 @@ class Painting(private val sections: SectionMap, val mostUndoBytes: Long = MOST_
         stroke?.moveTo(x, y, time)
     }
 
-    fun finishStroke() {
-        val done = stroke ?: return
+    /** Returns what to save, or null if nothing changed. */
+    fun finishStroke(): Action? {
+        val done = stroke ?: return null
         done.finish()
         stroke = null
         // There is nothing to erase from an empty tile.
         val touched = if (done.erases) live.used.intersect(paint.used.toSet()) else live.used
-        change(touched) { live.moveTo(paint, touched, done.joining) }
+        return if (change(touched) { live.moveTo(paint, touched, done.joining) }) done.toAction() else null
     }
 
     fun cancelStroke() {
@@ -127,9 +156,11 @@ class Painting(private val sections: SectionMap, val mostUndoBytes: Long = MOST_
         live.clear()
     }
 
-    /** Replaces everything painted in the section at this spot. Says whether the spot is on the page. */
-    fun fill(x: Float, y: Float, color: Int, pattern: Pattern): Boolean {
-        if (x < 0 || y < 0 || x >= sections.width || y >= sections.height) return false
+    fun isOnPage(x: Float, y: Float) = x >= 0 && y >= 0 && x < sections.width && y < sections.height
+
+    /** Replaces everything painted in the section at this spot. Returns what to save, or null if nothing changed. */
+    fun fill(x: Float, y: Float, color: Int, pattern: Pattern): Action? {
+        if (!isOnPage(x, y)) return null
         val mask = maskOf(sections.at(x, y))
         val touched = (0 until paint.tileCount).filter(mask::covers)
         val fill = Paint().apply {
@@ -141,16 +172,45 @@ class Painting(private val sections: SectionMap, val mostUndoBytes: Long = MOST_
             canvas.drawPaint(fill)
             mask.trim(canvas, tile)
         }
-        change(touched) { live.replace(paint) }
-        return true
+        return if (change(touched) { live.replace(paint) }) Action.Fill(Tool.LOOK, x, y, color, pattern.id) else null
     }
 
+    /** Opens a saved picture on this blank page. Its strokes go through the same code as a child's. They can't be undone. */
+    fun open(picture: Picture) {
+        picture.tiles.forEach(paint::restore)
+        isReplaying = true
+        picture.replay(::repeat)
+        isReplaying = false
+    }
+
+    private fun repeat(action: Action) {
+        when (action) {
+            is Action.Stroke -> {
+                val brush = Brush(Tool.of(action.tool)!!, action.color, Pattern.of(action.pattern)!!, action.size, action.stayInside)
+                startStroke(brush, action.points[0], action.points[1], 0)
+                for (i in 1 until action.times.size) moveStroke(action.points[2 * i], action.points[2 * i + 1], action.times[i].toLong())
+                finishStroke()
+            }
+            is Action.Fill -> fill(action.x, action.y, action.color, Pattern.of(action.pattern)!!)
+            else -> Unit
+        }
+    }
+
+    /** A copy of all finished paint. */
+    fun copyPaint(): List<PaintTile> = paint.copyAll()
+
     /** Paints on some tiles. Only tiles that then look different can be undone, and if none does, it isn't a step. */
-    private fun change(tiles: Iterable<Int>, paintThem: () -> Unit) {
+    private fun change(tiles: Iterable<Int>, paintThem: () -> Unit): Boolean {
+        if (isReplaying) {
+            paintThem()
+            return true
+        }
         val before = tiles.associateWith(paint::copy)
         paintThem()
         val changed = before.filter { (tile, copy) -> paint.differs(tile, copy) }
-        if (changed.isNotEmpty()) history.add(Change(changed.mapValues { (_, pixels) -> pixels?.let(::TileCopy) }))
+        if (changed.isEmpty()) return false
+        history.add(Change(changed.mapValues { (_, pixels) -> pixels?.let(::TileCopy) }))
+        return true
     }
 
     /** Nothing happens in the middle of a stroke. */
@@ -182,8 +242,18 @@ class Painting(private val sections: SectionMap, val mostUndoBytes: Long = MOST_
         }
     }
 
-    private companion object {
+    companion object {
+        /** Whether this version of the app can repeat a saved action. */
+        fun canRepeat(action: Action) = when (action) {
+            is Action.Stroke -> {
+                val tool = Tool.of(action.tool)
+                tool != null && action.size in tool.widths.indices && Pattern.of(action.pattern) != null && action.version == Tool.LOOK
+            }
+            is Action.Fill -> Pattern.of(action.pattern) != null && action.version == Tool.LOOK
+            else -> true
+        }
+
         /** Android gives each app a limited heap, which the undo copies share with everything else. */
-        val MOST_UNDO_BYTES = minOf(UndoHistory.MOST_BYTES, Runtime.getRuntime().maxMemory() / 3)
+        private val MOST_UNDO_BYTES = minOf(UndoHistory.MOST_BYTES, Runtime.getRuntime().maxMemory() / 3)
     }
 }

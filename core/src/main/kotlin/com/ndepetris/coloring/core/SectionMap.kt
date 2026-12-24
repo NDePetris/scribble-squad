@@ -3,6 +3,7 @@ package com.ndepetris.coloring.core
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.InputStream
+import java.util.zip.CRC32
 
 /**
  * The section number of every pixel on a page, row by row. Every pixel has one, also those under the lines.
@@ -14,6 +15,21 @@ class SectionMap(val width: Int, val height: Int, private val sections: ShortArr
         require(sections.size == width * height) { "${sections.size} numbers don't fit a page of $width x $height" }
         val missing = sections.indexOf(0)
         require(missing == -1) { "Pixel ${missing % width}, ${missing / width} has no section" }
+    }
+
+    /** Changes if any pixel's section does. */
+    val checksum: Int by lazy {
+        val crc = CRC32()
+        val row = ByteArray(width * 2)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val section = sections[y * width + x].toInt()
+                row[2 * x] = section.toByte()
+                row[2 * x + 1] = (section shr 8).toByte()
+            }
+            crc.update(row, 0, row.size)
+        }
+        crc.value.toInt()
     }
 
     /** The section at a spot, or at the nearest pixel if the spot is off the page. */

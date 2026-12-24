@@ -13,12 +13,16 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** What the pattern brush and fill can paint with. Patterns repeat from the page's corner, so strokes line up. */
-enum class Pattern(val label: String) {
-    SOLID("Solid"),
-    RAINBOW("Rainbow"),
-    STRIPES("Stripes"),
-    DOTS("Dots"),
-    STARS("Stars"),
+enum class Pattern(
+    /** Written in saved pictures, so it never changes. */
+    val id: Int,
+    val label: String,
+) {
+    SOLID(0, "Solid"),
+    RAINBOW(1, "Rainbow"),
+    STRIPES(2, "Stripes"),
+    DOTS(3, "Dots"),
+    STARS(4, "Stars"),
     ;
 
     /** Null for a solid color. */
@@ -76,12 +80,14 @@ enum class Pattern(val label: String) {
         close()
     }
 
-    private companion object {
-        /** In page pixels. */
-        const val SIZE = 128
-        const val BAND = 32
+    companion object {
+        fun of(id: Int) = values().find { it.id == id }
 
-        val RAINBOW_COLORS = listOf(
+        /** In page pixels. */
+        private const val SIZE = 128
+        private const val BAND = 32
+
+        private val RAINBOW_COLORS = listOf(
             Color.rgb(235, 60, 60),
             Color.rgb(250, 150, 40),
             Color.rgb(255, 220, 60),
@@ -90,6 +96,6 @@ enum class Pattern(val label: String) {
             Color.rgb(145, 85, 200),
         )
 
-        val cache = LruCache<Pair<Pattern, Int>, Bitmap>(16)
+        private val cache = LruCache<Pair<Pattern, Int>, Bitmap>(16)
     }
 }

@@ -12,6 +12,8 @@ import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -97,7 +99,7 @@ class SectionPaintTest {
             val x = random.nextInt(SIZE)
             val y = random.nextInt(SIZE)
             val before = pixels()
-            assertTrue(painting.fill(x.toFloat(), y.toFloat(), Color.BLUE, pattern))
+            assertNotNull(painting.fill(x.toFloat(), y.toFloat(), Color.BLUE, pattern))
             val after = pixels()
             val whole = pixels { it.drawPaint(Paint().apply { color = Color.BLUE; shader = pattern.shader(Color.BLUE) }) }
             for (i in after.indices) {
@@ -109,7 +111,7 @@ class SectionPaintTest {
     @Test
     fun aFillOffThePageDoesNothing() {
         val before = pixels()
-        for ((x, y) in listOf(-1f to 5f, 5f to -1f, SIZE.toFloat() to 5f, 5f to SIZE.toFloat())) assertFalse(painting.fill(x, y, Color.BLUE, Pattern.SOLID))
+        for ((x, y) in listOf(-1f to 5f, 5f to -1f, SIZE.toFloat() to 5f, 5f to SIZE.toFloat())) assertNull(painting.fill(x, y, Color.BLUE, Pattern.SOLID))
         assertArrayEquals(before, pixels())
         assertFalse(painting.canUndo)
     }
@@ -251,7 +253,7 @@ class SectionPaintTest {
     @Test
     fun thePrintedLinesSurviveTheEraser() {
         val lines = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ALPHA_8).apply { Canvas(this).drawRect(290f, 0f, 310f, SIZE.toFloat(), Paint()) }
-        val page = ColoringView(InstrumentationRegistry.getInstrumentation().targetContext, lines, SectionMap(SIZE, SIZE, sections)).apply {
+        val page = ColoringView(InstrumentationRegistry.getInstrumentation().targetContext, lines, Painting(SectionMap(SIZE, SIZE, sections))).apply {
             val exactly = View.MeasureSpec.makeMeasureSpec(SIZE, View.MeasureSpec.EXACTLY)
             measure(exactly, exactly)
             layout(0, 0, SIZE, SIZE)

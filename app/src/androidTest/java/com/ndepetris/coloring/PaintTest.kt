@@ -25,7 +25,7 @@ class PaintTest {
     private fun newPage() = ColoringView(
         InstrumentationRegistry.getInstrumentation().targetContext,
         Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ALPHA_8),
-        SectionMap(SIZE, SIZE, ShortArray(SIZE * SIZE) { 1 }),
+        Painting(SectionMap(SIZE, SIZE, ShortArray(SIZE * SIZE) { 1 })),
     ).apply {
         measure(View.MeasureSpec.makeMeasureSpec(SIZE, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SIZE, View.MeasureSpec.EXACTLY))
         layout(0, 0, SIZE, SIZE)

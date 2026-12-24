@@ -11,7 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.ndepetris.coloring.core.DrawingSpeed
 import com.ndepetris.coloring.core.PagePosition
-import com.ndepetris.coloring.core.SectionMap
+import com.ndepetris.coloring.core.PictureSaver
 import com.ndepetris.coloring.core.TouchRules
 
 /**
@@ -19,7 +19,7 @@ import com.ndepetris.coloring.core.TouchRules
  * [lines] holds only how dark each pixel is.
  */
 @SuppressLint("ViewConstructor") // Only made in code.
-class ColoringView(context: Context, private val lines: Bitmap, sections: SectionMap) : View(context), TouchRules.Actions {
+class ColoringView(context: Context, private val lines: Bitmap, private val painting: Painting) : View(context), TouchRules.Actions {
     var tool = Tool.PENCIL
     var size = 1
     var color = Color.BLACK
@@ -29,11 +29,15 @@ class ColoringView(context: Context, private val lines: Bitmap, sections: Sectio
     var linesOnTop = true
         set(value) {
             field = value
+            saver?.setLinesOnTop(value)
             invalidate()
         }
 
     /** Knows which frames showed new paint. */
     val speed = DrawingSpeed()
+
+    /** Keeps the picture. Without one, nothing is saved. */
+    var saver: PictureSaver? = null
 
     /** Runs when a stroke ends, however it ends, and after a fill, undo or redo. Says if the chosen color was used. */
     var onPainted: (usedColor: Boolean) -> Unit = {}
@@ -69,8 +73,6 @@ class ColoringView(context: Context, private val lines: Bitmap, sections: Sectio
     private val touch = TouchRules(this)
     private val palmWidth = PALM_DP * resources.displayMetrics.density
 
-    private val painting = Painting(sections)
-
     /** Where the finger landed to fill, on the page. The fill waits until it lifts, in case it is a zoom. */
     private var fillAt: Pair<Float, Float>? = null
     private var touchTime = 0L
@@ -82,7 +84,7 @@ class ColoringView(context: Context, private val lines: Bitmap, sections: Sectio
     private val ink = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
 
     init {
-        require(lines.width == sections.width && lines.height == sections.height) { "The lines and sections don't match" }
+        require(lines.width == painting.sections.width && lines.height == painting.sections.height) { "The lines and sections don't match" }
         lines.setHasMipMap(true) // Keeps thin lines smooth when the page is shown small.
     }
 
@@ -157,11 +159,12 @@ class ColoringView(context: Context, private val lines: Bitmap, sections: Sectio
         val spot = fillAt
         if (spot != null) {
             fillAt = null
-            if (painting.fill(spot.first, spot.second, color, fillPattern)) speed.filled(touchTime * 1_000_000)
+            painting.fill(spot.first, spot.second, color, fillPattern)?.let { saver?.painted(it) }
+            if (painting.isOnPage(spot.first, spot.second)) speed.filled(touchTime * 1_000_000)
             invalidate()
             onPainted(true)
         } else {
-            painting.finishStroke()
+            painting.finishStroke()?.let { saver?.painted(it) }
             endStroke(usedColor = tool != Tool.ERASER)
         }
     }
@@ -188,12 +191,18 @@ class ColoringView(context: Context, private val lines: Bitmap, sections: Sectio
     }
 
     fun undo() {
-        if (painting.undo()) invalidate()
+        if (painting.undo()) {
+            saver?.undone()
+            invalidate()
+        }
         onPainted(false)
     }
 
     fun redo() {
-        if (painting.redo()) invalidate()
+        if (painting.redo()) {
+            saver?.redone()
+            invalidate()
+        }
         onPainted(false)
     }
 

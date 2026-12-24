@@ -31,7 +31,7 @@ If something is blocked, try the matching setting in the Amazon Kids parent sett
 
 "Decoded" means the app read the whole image, not only its size. The camera check asks for a full-size photo, written to the app's own storage, which is what release 1.1 needs.
 
-## Drawing speed and memory (steps 2 and 3)
+## Drawing speed, memory and saving (steps 2 to 4)
 
 Do this on the coloring sheet, not the check screen. The June 2022 tablet is the one that decides.
 
@@ -41,6 +41,7 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 4. Fill the background a few times, once with a pattern. Lift your finger and wait two seconds. Take a photo. **At least 95.0% of frames must be under 33 ms. For fills, slow and unreported must both be 0.**
 5. Tap **Memory** and take another photo.
 6. Rest the side of your hand on the page, alone and while drawing. Tap **Memory** again and note the widest touch.
+7. Close the app from the list of recent apps while you are coloring, and open it again. The picture must be there, except for the last second or two. Tap **Memory** for the time it took to open.
 
 | | June 2022 tablet | July 2023 tablet |
 | --- | --- | --- |
@@ -49,6 +50,8 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 | Fills: made, measured, slow, unreported, slowest | | |
 | Memory after opening: app, native, graphics, page, undo | | |
 | Memory after 10 minutes: app, native, graphics, page, undo | | |
+| Saving after 10 minutes: safe actions, slowest, paint copy | | |
+| Time to open the picture again. The target is under 2,000 ms | | |
 | Does the line keep up with the finger? | | |
 | Does two-finger zoom work, without leaving marks? | | |
 | Does a resting hand leave marks? | | |
@@ -57,6 +60,8 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 **What the numbers mean**
 
 - Only frames that show new paint count. If Android never reports how long one took, it is "unreported" and counts as slow.
+- "Saving" shows how many finished actions are on the storage chip already, the longest wait for that, and how long the drawing thread was busy copying the paint. The copy happens about five seconds after the last stroke, or after 30 strokes without a pause.
+- "Opened in" is the time from starting the screen to seeing the picture.
 - "App" is all the memory the app uses. "Native" holds the pictures, and "graphics" is the screen chip's share. Some tablets report graphics as 0.
 - A fill is timed from lifting the finger to the fill being on the screen, and is slow from 200 ms. If Android never reports it, it is "unreported" and doesn't pass, because nobody knows how long it took.
 - "Page" is what the canvas should need: up to about 36 MB on this sheet (12 for paint, 12 for the stroke being drawn, 6 for sections, 3 for lines and up to 3 for staying inside).

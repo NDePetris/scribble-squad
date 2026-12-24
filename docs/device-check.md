@@ -2,7 +2,9 @@
 
 Run this **inside the child's profile** on each tablet, connected to Wi-Fi. First put any picture on the child's profile that this app didn't make, such as a photo from the Camera app or a screenshot (press power and volume down). The file picker check uses it.
 
-The app shows a result line for each button. Copy it here, or take a photo of the screen.
+The app opens on a coloring sheet. Tap **Tablet check** for the checks in the first table.
+
+The check screen shows a result line for each button. Copy it here, or take a photo of the screen.
 
 If something is blocked, try the matching setting in the Amazon Kids parent settings, such as camera or photo access. Write down what you changed.
 
@@ -28,6 +30,40 @@ If something is blocked, try the matching setting in the Amazon Kids parent sett
 "OK" means it worked. "FAILED" gives the reason. "CLOSED without a picture" means nothing came back, so note whether the camera or picker opened at all. "INTERRUPTED" means the check never finished, so it says nothing about the tablet. Run it again.
 
 "Decoded" means the app read the whole image, not only its size. The camera check asks for a full-size photo, written to the app's own storage, which is what release 1.1 needs.
+
+## Drawing speed and memory (step 2)
+
+Do this on the coloring sheet, not the check screen. The June 2022 tablet is the one that decides.
+
+1. Close the app fully and open it again. Tap **Memory** and take a photo of the top of the screen.
+2. Tap **Restart**.
+3. Draw until it shows 10 minutes. Only time with a finger down counts. Switch between pencil and marker, use every size, zoom in and out, scribble fast for some of it, and paint in every part of the page.
+4. Lift your finger and wait two seconds. Take a photo. **At least 95.0% of frames must be under 33 ms.**
+5. Tap **Memory** and take another photo.
+6. Rest the side of your hand on the page, alone and while drawing. Tap **Memory** again and note the widest touch.
+
+| | June 2022 tablet | July 2023 tablet |
+| --- | --- | --- |
+| Date and app version | | |
+| Frames under 33 ms, slowest, unreported | | |
+| Memory after opening: app, native, graphics, paint and lines | | |
+| Memory after 10 minutes: app, native, graphics, paint and lines | | |
+| Does the line keep up with the finger? | | |
+| Does two-finger zoom work, without leaving marks? | | |
+| Does a resting hand leave marks? | | |
+| Widest touch with a finger, then with a hand, in dp | | |
+
+**What the numbers mean**
+
+- Only frames that show new paint count. If Android never reports how long one took, it is "unreported" and counts as slow.
+- "App" is all the memory the app uses. "Native" holds the pictures, and "graphics" is the screen chip's share. Some tablets report graphics as 0.
+- "Paint and lines" is what the canvas should need: up to about 27 MB on this sheet (12 for paint, 12 for the stroke being drawn, 3 for lines). It is the figure to compare with when fill and undo arrive.
+
+**Resting hands**
+
+- A touch wider than 160 dp, about an inch, is a palm and is ignored. If a touch grows that wide in its first 150 ms, its mark is removed. Later than that, the stroke ends there and what was drawn stays. In a zoom, that finger drops out.
+- This depends on the screen reporting how wide a touch is. Some screens report no width, or a wrong one, and then a palm draws like a finger. A knuckle or the edge of a hand can also look as narrow as a fingertip.
+- If the widest touch is 0, or much the same for a finger and a hand, the limit can't work on that tablet.
 
 ## What the results decide
 

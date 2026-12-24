@@ -20,4 +20,4 @@ jobs:
           distribution: temurin
           java-version: 17
       # No signing secrets: only the debug build runs here.
-      - run: ./gradlew assembleDebug lintDebug testDebugUnitTest :core:test :packtool:test
+      - run: ./gradlew assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest :core:test :packtool:test

@@ -126,13 +126,14 @@ class SavingTest {
     }
 
     /**
-     * Not a check, but the numbers for the pull request. A session of 150 actions stands in for a long picture.
+     * Not a check, but numbers for the log. GitHub asks for 1,000 actions, a long picture. That is slow without its processor.
      * Only the Fire tablets can say how fast they are.
      */
     @Test
     fun howLongSavingTakes() {
         val child = Child(4, onThread { store.openLatest(sheet) })
-        repeat(150) { child.act() }
+        val wanted = arguments.getString("actions")?.toInt() ?: 100
+        while (child.count < wanted) child.act()
         onThread { }
         val slowestAction = child.picture!!.saver.slowestSave
         var time = System.nanoTime()

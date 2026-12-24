@@ -31,14 +31,14 @@ If something is blocked, try the matching setting in the Amazon Kids parent sett
 
 "Decoded" means the app read the whole image, not only its size. The camera check asks for a full-size photo, written to the app's own storage, which is what release 1.1 needs.
 
-## Drawing speed and memory (step 2)
+## Drawing speed and memory (steps 2 and 3)
 
 Do this on the coloring sheet, not the check screen. The June 2022 tablet is the one that decides.
 
 1. Close the app fully and open it again. Tap **Memory** and take a photo of the top of the screen.
 2. Tap **Restart**.
-3. Draw until it shows 10 minutes. Only time with a finger down counts. Switch between pencil and marker, use every size, zoom in and out, scribble fast for some of it, and paint in every part of the page.
-4. Lift your finger and wait two seconds. Take a photo. **At least 95.0% of frames must be under 33 ms.**
+3. Draw until it shows 10 minutes. Only time with a finger down counts. Use every tool and size, turn stay inside off for a while, zoom in and out, scribble fast for some of it, and paint in every part of the page.
+4. Fill the background a few times, once with a pattern. Lift your finger and wait two seconds. Take a photo. **At least 95.0% of frames must be under 33 ms. For fills, slow and unreported must both be 0.**
 5. Tap **Memory** and take another photo.
 6. Rest the side of your hand on the page, alone and while drawing. Tap **Memory** again and note the widest touch.
 
@@ -46,8 +46,9 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 | --- | --- | --- |
 | Date and app version | | |
 | Frames under 33 ms, slowest, unreported | | |
-| Memory after opening: app, native, graphics, paint and lines | | |
-| Memory after 10 minutes: app, native, graphics, paint and lines | | |
+| Fills: made, measured, slow, unreported, slowest | | |
+| Memory after opening: app, native, graphics, page, undo | | |
+| Memory after 10 minutes: app, native, graphics, page, undo | | |
 | Does the line keep up with the finger? | | |
 | Does two-finger zoom work, without leaving marks? | | |
 | Does a resting hand leave marks? | | |
@@ -57,7 +58,9 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 
 - Only frames that show new paint count. If Android never reports how long one took, it is "unreported" and counts as slow.
 - "App" is all the memory the app uses. "Native" holds the pictures, and "graphics" is the screen chip's share. Some tablets report graphics as 0.
-- "Paint and lines" is what the canvas should need: up to about 27 MB on this sheet (12 for paint, 12 for the stroke being drawn, 3 for lines). It is the figure to compare with when fill and undo arrive.
+- A fill is timed from lifting the finger to the fill being on the screen, and is slow from 200 ms. If Android never reports it, it is "unreported" and doesn't pass, because nobody knows how long it took.
+- "Page" is what the canvas should need: up to about 36 MB on this sheet (12 for paint, 12 for the stroke being drawn, 6 for sections, 3 for lines and up to 3 for staying inside).
+- "Undo" is the copies that undo and redo use, and the most they may use: 64 MB, or a third of what the tablet allows one app if that is less.
 
 **Resting hands**
 

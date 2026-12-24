@@ -85,4 +85,62 @@ class DrawingSpeedTest {
         speed.settle()
         assertEquals(0, speed.frames)
     }
+
+    @Test
+    fun `a fill is timed from the finger lifting and isn't a drawing frame`() {
+        speed.filled(40 * ms)
+        speed.drew(103 * ms, stroke = false)
+        speed.report(100 * ms, 105 * ms, 20 * ms)
+        frame(200, 10)
+        assertEquals(80 * ms, speed.slowestFill)
+        assertEquals(1, speed.frames)
+        assertEquals(100.0, speed.percentOnTime)
+    }
+
+    private fun assertFills(made: Int, measured: Int, slow: Int, lost: Int) =
+        assertEquals(listOf(made, measured, slow, lost), listOf(speed.fills, speed.measuredFills, speed.slowFills, speed.lostFills))
+
+    @Test
+    fun `two fills before one frame are both measured`() {
+        speed.filled(10 * ms)
+        speed.filled(90 * ms)
+        assertFills(2, 0, 0, 0)
+        frame(200, 10) // 200 ms after the first and 120 ms after the second.
+        assertFills(2, 2, 1, 0)
+        assertEquals(200 * ms, speed.slowestFill)
+        assertEquals(1, speed.frames) // A stroke changed too.
+    }
+
+    @Test
+    fun `a fill just under 200 ms is not slow`() {
+        speed.filled(1)
+        speed.drew(103 * ms, stroke = false)
+        speed.report(100 * ms, 105 * ms, 100 * ms)
+        assertFills(1, 1, 0, 0)
+    }
+
+    @Test
+    fun `a fill without a report is never measured, and nor is one that no frame showed`() {
+        speed.filled(1 * ms)
+        speed.filled(2 * ms)
+        speed.drew(3 * ms, stroke = false)
+        frame(16, 10)
+        assertFills(2, 0, 0, 2)
+        speed.filled(40 * ms)
+        speed.settle()
+        assertFills(3, 0, 0, 3)
+        speed.drew(3000 * ms, stroke = false) // Too late: it was counted already.
+        speed.report(2999 * ms, 3001 * ms, 10 * ms)
+        speed.settle()
+        assertFills(3, 0, 0, 3)
+        assertEquals(0, speed.lost)
+    }
+
+    @Test
+    fun `restarting forgets fills`() {
+        speed.filled(1 * ms)
+        speed.reset()
+        speed.settle()
+        assertFills(0, 0, 0, 0)
+    }
 }

@@ -4,13 +4,17 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import com.ndepetris.coloring.core.TileCopy
+import java.nio.ByteBuffer
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Paint on the page, kept in square tiles. A tile exists only once something is painted on it,
- * and a stroke changes only the tiles it touches, so Android has little to send to the screen.
+ * Paint on the page, kept in square tiles, numbered row by row. A tile exists only once something is painted
+ * on it, and a stroke changes only the tiles it touches, so Android has little to send to the screen.
  */
 internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
     private val columns = (pageWidth + TILE - 1) / TILE
@@ -18,62 +22,101 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
     private val tiles = arrayOfNulls<Tile>(columns * rows)
     private val spare = ArrayList<Tile>()
 
+    /** One tile's pixels, reused so that comparing and undoing create little garbage. */
+    private val scratch by lazy { ByteArray(TILE_BYTES) }
+
     /** Memory held by the tiles, including emptied ones kept for later. */
-    val byteCount get() = (tiles.count { it != null } + spare.size) * TILE * TILE * 4
+    val byteCount get() = (tiles.count { it != null } + spare.size) * TILE_BYTES
+
+    val tileCount get() = tiles.size
+
+    /** The tiles that hold something. */
+    val used get() = tiles.indices.filter { tiles[it] != null }
 
     private class Tile {
         val bitmap: Bitmap = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
     }
 
-    /** Calls [draw] with each tile that overlaps the given part of the page. Draw in page positions. */
-    inline fun paint(left: Float, top: Float, right: Float, bottom: Float, draw: (Canvas) -> Unit) {
+    fun left(tile: Int) = tile % columns * TILE
+    fun top(tile: Int) = tile / columns * TILE
+
+    /** Calls [use] with the number of each tile that overlaps the given part of the page. */
+    inline fun tilesIn(left: Float, top: Float, right: Float, bottom: Float, use: (Int) -> Unit) {
         val lastRow = min(rows - 1, floor(bottom / TILE).toInt())
         val lastColumn = min(columns - 1, floor(right / TILE).toInt())
         for (row in max(0, floor(top / TILE).toInt())..lastRow) {
-            for (column in max(0, floor(left / TILE).toInt())..lastColumn) draw(tileCanvas(column, row))
+            for (column in max(0, floor(left / TILE).toInt())..lastColumn) use(row * columns + column)
         }
     }
 
-    /** Draws this layer onto another canvas. */
-    fun drawOn(canvas: Canvas, paint: Paint) = forEachTile { bitmap, left, top -> canvas.drawBitmap(bitmap, left, top, paint) }
+    /** For drawing on a tile, in page positions. Makes the tile if it is empty. */
+    fun canvas(tile: Int): Canvas = getOrMake(tile).canvas
 
-    /** Adds this layer's paint to another one, and leaves this one empty. */
-    fun moveTo(other: PaintLayer, paint: Paint) {
-        forEachTile { bitmap, left, top ->
-            other.tileCanvas((left / TILE).toInt(), (top / TILE).toInt()).drawBitmap(bitmap, left, top, paint)
+    /** Draws this layer onto another canvas. */
+    fun drawOn(canvas: Canvas, paint: Paint) {
+        for (i in tiles.indices) {
+            val tile = tiles[i] ?: continue
+            canvas.drawBitmap(tile.bitmap, left(i).toFloat(), top(i).toFloat(), paint)
+        }
+    }
+
+    /** Adds this layer's paint to the given tiles of another one, and leaves this one empty. */
+    fun moveTo(other: PaintLayer, onto: Iterable<Int>, paint: Paint) {
+        for (i in onto) {
+            val tile = tiles[i] ?: continue
+            other.canvas(i).drawBitmap(tile.bitmap, left(i).toFloat(), top(i).toFloat(), paint)
         }
         clear()
     }
 
+    /** Like [moveTo], but wherever this layer is solid, the other one's paint goes first. */
+    fun replace(other: PaintLayer) {
+        for (i in used) other.canvas(i).drawBitmap(tiles[i]!!.bitmap, left(i).toFloat(), top(i).toFloat(), REMOVE)
+        moveTo(other, used, PLAIN)
+    }
+
     /** Emptied tiles are kept for the next stroke, so drawing doesn't keep asking for memory. */
-    fun clear() {
-        for (i in tiles.indices) {
-            val tile = tiles[i] ?: continue
-            tiles[i] = null
-            tile.bitmap.eraseColor(Color.TRANSPARENT)
-            spare += tile
+    fun clear() = tiles.indices.forEach(::empty)
+
+    /** The exact pixels of a tile, or null if it is empty. */
+    fun copy(tile: Int): ByteArray? = tiles[tile]?.let {
+        ByteArray(TILE_BYTES).also { pixels -> it.bitmap.copyPixelsToBuffer(ByteBuffer.wrap(pixels)) }
+    }
+
+    /** Whether a tile looks different from an earlier [copy] of it. */
+    fun differs(tile: Int, copy: ByteArray?): Boolean {
+        val bitmap = tiles[tile]?.bitmap ?: return copy != null
+        bitmap.copyPixelsToBuffer(ByteBuffer.wrap(scratch))
+        return if (copy == null) scratch.any { it != 0.toByte() } else !scratch.contentEquals(copy)
+    }
+
+    fun restore(tile: Int, copy: TileCopy?) {
+        if (copy == null) {
+            empty(tile)
+        } else {
+            copy.read(scratch)
+            getOrMake(tile).bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(scratch))
         }
     }
 
-    private inline fun forEachTile(use: (Bitmap, Float, Float) -> Unit) {
-        for (i in tiles.indices) {
-            val tile = tiles[i] ?: continue
-            use(tile.bitmap, (i % columns * TILE).toFloat(), (i / columns * TILE).toFloat())
-        }
+    private fun empty(i: Int) {
+        val tile = tiles[i] ?: return
+        tiles[i] = null
+        tile.bitmap.eraseColor(Color.TRANSPARENT)
+        spare += tile
     }
 
-    private fun tileCanvas(column: Int, row: Int): Canvas {
-        val i = row * columns + column
-        val tile = tiles[i] ?: (spare.removeLastOrNull() ?: Tile()).also {
-            it.canvas.setMatrix(null)
-            it.canvas.translate(-column * TILE.toFloat(), -row * TILE.toFloat())
-            tiles[i] = it
-        }
-        return tile.canvas
+    private fun getOrMake(i: Int): Tile = tiles[i] ?: (spare.removeLastOrNull() ?: Tile()).also {
+        it.canvas.setMatrix(null)
+        it.canvas.translate(-left(i).toFloat(), -top(i).toFloat())
+        tiles[i] = it
     }
 
     companion object {
         const val TILE = 256
+        const val TILE_BYTES = TILE * TILE * 4
+        private val PLAIN = Paint()
+        private val REMOVE = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
     }
 }

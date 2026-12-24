@@ -11,18 +11,21 @@ import android.view.MotionEvent
 import android.view.View
 import com.ndepetris.coloring.core.DrawingSpeed
 import com.ndepetris.coloring.core.PagePosition
-import com.ndepetris.coloring.core.StrokePath
+import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.TouchRules
 
 /**
- * The page: paper, finished paint, the stroke being drawn, and the printed lines above or below the paint.
+ * The page: paper, paint, and the printed lines above or below the paint.
  * [lines] holds only how dark each pixel is.
  */
 @SuppressLint("ViewConstructor") // Only made in code.
-class ColoringView(context: Context, private val lines: Bitmap) : View(context), TouchRules.Actions {
+class ColoringView(context: Context, private val lines: Bitmap, sections: SectionMap) : View(context), TouchRules.Actions {
     var tool = Tool.PENCIL
     var size = 1
     var color = Color.BLACK
+    var fillPattern = Pattern.SOLID
+    var brushPattern = Pattern.RAINBOW
+    var stayInside = true
     var linesOnTop = true
         set(value) {
             field = value
@@ -32,21 +35,28 @@ class ColoringView(context: Context, private val lines: Bitmap) : View(context),
     /** Knows which frames showed new paint. */
     val speed = DrawingSpeed()
 
-    /** Runs when a stroke ends, however it ends. */
-    var onStrokeEnd: () -> Unit = {}
+    /** Runs when a stroke ends, however it ends, and after a fill, undo or redo. Says if the chosen color was used. */
+    var onPainted: (usedColor: Boolean) -> Unit = {}
+
+    val canUndo get() = painting.canUndo
+    val canRedo get() = painting.canRedo
 
     /** The widest touch so far, in dp, to compare with [PALM_DP]. Screens differ in how they report it. */
     var widestTouch = 0f
         private set
 
-    /** Memory held by the paint and the printed lines. */
-    val bitmapBytes get() = paint.byteCount + live.byteCount + lines.allocationByteCount
+    /** Memory held by the paint, sections and printed lines, and by the undo copies. */
+    val pageBytes get() = painting.paintBytes + lines.allocationByteCount
+    val undoBytes get() = painting.undoBytes
+    val mostUndoBytes get() = painting.mostUndoBytes
 
     /** Time spent drawing, for the speed readout. */
-    val strokeTime get() = finishedTime + if (stroke == null) 0 else SystemClock.uptimeMillis() - strokeStart
+    val strokeTime get() = finishedTime + if (!isDrawing) 0 else SystemClock.uptimeMillis() - strokeStart
     private var finishedTime = 0L
     private var strokeStart = 0L
-    val isDrawing get() = stroke != null
+    /** Also read by the measuring thread. */
+    @Volatile var isDrawing = false
+        private set
 
     fun resetMeasurements() {
         speed.reset()
@@ -59,19 +69,20 @@ class ColoringView(context: Context, private val lines: Bitmap) : View(context),
     private val touch = TouchRules(this)
     private val palmWidth = PALM_DP * resources.displayMetrics.density
 
-    private val paint = PaintLayer(lines.width, lines.height)
-    private val live = PaintLayer(lines.width, lines.height)
-    @Volatile private var stroke: StrokePath? = null // Also read by the measuring thread.
+    private val painting = Painting(sections)
+
+    /** Where the finger landed to fill, on the page. The fill waits until it lifts, in case it is a zoom. */
+    private var fillAt: Pair<Float, Float>? = null
+    private var touchTime = 0L
 
     /** True when a stroke has changed since the last frame. */
     private var strokeChanged = false
 
     private val paper = Paint().apply { color = Color.WHITE }
     private val ink = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
-    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val liveOnScreen = Paint(Paint.FILTER_BITMAP_FLAG)
 
     init {
+        require(lines.width == sections.width && lines.height == sections.height) { "The lines and sections don't match" }
         lines.setHasMipMap(true) // Keeps thin lines smooth when the page is shown small.
     }
 
@@ -84,16 +95,16 @@ class ColoringView(context: Context, private val lines: Bitmap) : View(context),
         canvas.clipRect(0, 0, lines.width, lines.height)
         canvas.drawRect(0f, 0f, lines.width.toFloat(), lines.height.toFloat(), paper)
         if (!linesOnTop) canvas.drawBitmap(lines, 0f, 0f, ink)
-        paint.drawOn(canvas, smooth)
-        live.drawOn(canvas, liveOnScreen)
+        painting.drawOn(canvas)
         if (linesOnTop) canvas.drawBitmap(lines, 0f, 0f, ink)
-        if (strokeChanged) speed.drew(System.nanoTime())
+        speed.drew(System.nanoTime(), strokeChanged)
         strokeChanged = false
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val i = event.actionIndex
+        touchTime = event.eventTime
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
                 touch.down(event.getPointerId(i), event.getX(i), event.getY(i), event.eventTime, isPalm(event, i))
@@ -123,51 +134,67 @@ class ColoringView(context: Context, private val lines: Bitmap) : View(context),
         return width > palmWidth
     }
 
-    override fun startStroke(x: Float, y: Float) {
-        val tool = tool
-        val width = tool.widths[size]
-        val brush = tool.paint(color, width)
-        liveOnScreen.alpha = tool.strokeAlpha
-        var lastX = position.pageX(x)
-        var lastY = position.pageY(y)
-        val reach = width / 2 + 1
+    override fun startStroke(x: Float, y: Float, time: Long) {
+        val pageX = position.pageX(x)
+        val pageY = position.pageY(y)
+        if (tool == Tool.FILL) {
+            fillAt = pageX to pageY
+            return
+        }
         strokeStart = SystemClock.uptimeMillis()
-        stroke = StrokePath(tool.spacing(width)) { pageX, pageY ->
-            live.paint(minOf(lastX, pageX) - reach, minOf(lastY, pageY) - reach, maxOf(lastX, pageX) + reach, maxOf(lastY, pageY) + reach) {
-                tool.mark(it, lastX, lastY, pageX, pageY, brush)
-            }
-            lastX = pageX
-            lastY = pageY
-        }.apply { start(lastX, lastY) }
+        isDrawing = true
+        painting.startStroke(Brush(tool, color, brushPattern, size, stayInside), pageX, pageY, time)
         showStroke()
     }
 
-    override fun moveStroke(x: Float, y: Float) {
-        stroke?.moveTo(position.pageX(x), position.pageY(y))
+    override fun moveStroke(x: Float, y: Float, time: Long) {
+        if (!isDrawing) return
+        painting.moveStroke(position.pageX(x), position.pageY(y), time)
         showStroke()
     }
 
     override fun finishStroke() {
-        stroke?.finish()
-        live.moveTo(paint, liveOnScreen)
-        endStroke()
+        val spot = fillAt
+        if (spot != null) {
+            fillAt = null
+            if (painting.fill(spot.first, spot.second, color, fillPattern)) speed.filled(touchTime * 1_000_000)
+            invalidate()
+            onPainted(true)
+        } else {
+            painting.finishStroke()
+            endStroke(usedColor = tool != Tool.ERASER)
+        }
     }
 
     override fun cancelStroke() {
-        live.clear()
-        endStroke()
+        if (fillAt != null) {
+            fillAt = null
+        } else {
+            painting.cancelStroke()
+            endStroke(usedColor = false)
+        }
     }
 
-    private fun endStroke() {
-        stroke = null
+    private fun endStroke(usedColor: Boolean) {
         finishedTime += SystemClock.uptimeMillis() - strokeStart
+        isDrawing = false
         showStroke()
-        onStrokeEnd()
+        onPainted(usedColor)
     }
 
     private fun showStroke() {
         strokeChanged = true
         invalidate()
+    }
+
+    fun undo() {
+        if (painting.undo()) invalidate()
+        onPainted(false)
+    }
+
+    fun redo() {
+        if (painting.redo()) invalidate()
+        onPainted(false)
     }
 
     override fun pinch(fromX: Float, fromY: Float, toX: Float, toY: Float, factor: Float) {

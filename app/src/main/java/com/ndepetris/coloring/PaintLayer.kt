@@ -18,6 +18,9 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
     private val tiles = arrayOfNulls<Tile>(columns * rows)
     private val spare = ArrayList<Tile>()
 
+    /** Memory held by the tiles, including emptied ones kept for later. */
+    val byteCount get() = (tiles.count { it != null } + spare.size) * TILE * TILE * 4
+
     private class Tile {
         val bitmap: Bitmap = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)

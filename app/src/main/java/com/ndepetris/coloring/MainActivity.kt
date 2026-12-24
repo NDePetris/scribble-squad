@@ -9,7 +9,9 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Bundle
+import android.os.Debug
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.view.FrameMetrics
 import android.view.Gravity
@@ -26,21 +28,29 @@ class MainActivity : Activity() {
     private lateinit var speed: TextView
     private val trayButtons = mutableListOf<TrayButton>()
 
-    private var frames = 0
-    private var slowFrames = 0
-    private var slowestFrame = 0L
-    private var speedShownAt = 0L
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Reports arrive here, because Android drops them when the thread that should take them is busy drawing. */
+    private val measuring = HandlerThread("measuring").apply { start() }
     private val frameListener = Window.OnFrameMetricsAvailableListener { _, metrics, _ -> countFrame(metrics) }
+    private var memory = ""
+
+    /** When the readout last changed. Only the measuring thread uses it. */
+    private var shownAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         page = ColoringView(this, loadLines())
         speed = TextView(this).apply {
-            textSize = 12f
-            gravity = Gravity.CENTER
-            minHeight = dp(BUTTON_DP)
+            textSize = 11f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
             setTextColor(Color.DKGRAY)
-            setOnClickListener { resetSpeed() }
+        }
+        page.onStrokeEnd = {
+            main.removeCallbacks(showWhileDrawing)
+            main.removeCallbacks(settle)
+            main.postDelayed(settle, SETTLE_MS)
         }
         tray = LinearLayout(this).apply {
             setBackgroundColor(Color.WHITE)
@@ -51,7 +61,7 @@ class MainActivity : Activity() {
             addView(
                 LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(speed, MATCH, WRAP)
+                    addView(measurements(), MATCH, dp(READOUT_DP))
                     addView(page, LinearLayout.LayoutParams(MATCH, 0, 1f))
                 },
             )
@@ -60,13 +70,15 @@ class MainActivity : Activity() {
         page.color = COLORS.first().second
         arrange()
         setContentView(screen)
-        resetSpeed()
+        resetMeasurements()
         refresh()
-        window.addOnFrameMetricsAvailableListener(frameListener, Handler(Looper.getMainLooper()))
+        window.addOnFrameMetricsAvailableListener(frameListener, Handler(measuring.looper))
     }
 
     override fun onDestroy() {
         window.removeOnFrameMetricsAvailableListener(frameListener)
+        measuring.quitSafely()
+        main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
@@ -159,36 +171,74 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun resetSpeed() {
-        frames = 0
-        slowFrames = 0
-        slowestFrame = 0
-        page.resetStrokeTime()
-        showSpeed()
+    /** Numbers for the tablet test in docs/device-check.md. */
+    private fun measurements() = LinearLayout(this).apply {
+        isBaselineAligned = false
+        addView(speed, LinearLayout.LayoutParams(0, MATCH, 1f))
+        addView(TrayButton("Memory", { false }) { measureMemory() }, LinearLayout.LayoutParams(dp(56), MATCH))
+        addView(TrayButton("Restart", { false }) { resetMeasurements() }, LinearLayout.LayoutParams(dp(56), MATCH))
+        for (i in 1..2) (getChildAt(i) as TrayButton).refresh()
     }
 
-    /** Counts only frames made while drawing. The target in SPEC.md is 95% of them under 33 ms. */
+    private fun resetMeasurements() {
+        page.resetMeasurements()
+        memory = ""
+        showMeasurements()
+    }
+
+    /** Runs on the measuring thread. */
     private fun countFrame(metrics: FrameMetrics) {
-        if (!page.isDrawing || metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return
-        val time = metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000
-        frames++
-        if (time >= 33) slowFrames++
-        slowestFrame = maxOf(slowestFrame, time)
+        if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return
+        val start = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+        val drawn = start + UNTIL_DRAWN.sumOf { metrics.getMetric(it) }
+        page.speed.report(start, drawn, metrics.getMetric(FrameMetrics.TOTAL_DURATION))
         val now = System.nanoTime()
-        if (now - speedShownAt > 1_000_000_000) {
-            speedShownAt = now
-            showSpeed()
+        if (page.isDrawing && now - shownAt > 1_000_000_000) {
+            shownAt = now
+            main.post(showWhileDrawing)
         }
     }
 
-    private fun showSpeed() {
-        val seconds = page.strokeTime / 1000
-        val share = if (frames == 0) {
-            "No frames yet"
-        } else {
-            "%.1f%% of %d frames under 33 ms, slowest %d ms".format(100.0 * (frames - slowFrames) / frames, frames, slowestFrame)
+    private val showWhileDrawing = Runnable { showMeasurements() }
+
+    /** Once the last reports are in, the numbers are final until the next stroke. */
+    private val settle = Runnable {
+        if (page.isDrawing) return@Runnable
+        page.speed.settle()
+        showMeasurements()
+    }
+
+    /** Only on request and off the main thread, because it is slow enough to spoil the speed numbers. */
+    private fun measureMemory() {
+        val bitmaps = page.bitmapBytes
+        val widest = page.widestTouch
+        Handler(measuring.looper).post {
+            val info = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
+            val text = "\nMB of memory: app %d, native %d, graphics %d, paint and lines %d. Widest touch %.0f dp.".format(
+                info.totalPss / 1024,
+                info.getMemoryStat("summary.native-heap").toInt() / 1024,
+                info.getMemoryStat("summary.graphics").toInt() / 1024,
+                bitmaps / (1024 * 1024),
+                widest,
+            )
+            main.post {
+                memory = text
+                showMeasurements()
+            }
         }
-        speed.text = "Drawing time %d:%02d. %s. Tap to restart".format(seconds / 60, seconds % 60, share)
+    }
+
+    private fun showMeasurements() {
+        val seconds = page.strokeTime / 1000
+        val time = "Drawing %d:%02d. ".format(seconds / 60, seconds % 60)
+        val speeds = page.speed
+        val share = if (speeds.frames == 0) {
+            "No frames yet."
+        } else {
+            "%.1f%% of %d frames under 33 ms, slowest %d ms, %d unreported."
+                .format(speeds.percentOnTime, speeds.frames, speeds.slowest / 1_000_000, speeds.lost)
+        }
+        speed.text = time + share + memory
     }
 
     private fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()
@@ -197,6 +247,19 @@ class MainActivity : Activity() {
         const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
         const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
         const val BUTTON_DP = 48
+
+        /** Fixed, so that longer text can't move the page while a child draws. */
+        const val READOUT_DP = 64
+        const val SETTLE_MS = 1000L
+
+        /** The app's own part of a frame. These follow one another, and the canvas draws during the last. */
+        val UNTIL_DRAWN = listOf(
+            FrameMetrics.UNKNOWN_DELAY_DURATION,
+            FrameMetrics.INPUT_HANDLING_DURATION,
+            FrameMetrics.ANIMATION_DURATION,
+            FrameMetrics.LAYOUT_MEASURE_DURATION,
+            FrameMetrics.DRAW_DURATION,
+        )
 
         val COLORS = listOf(
             "Red" to Color.rgb(226, 48, 52),

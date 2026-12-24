@@ -49,4 +49,11 @@ class StrokePathTest {
         val (x, y) = points.last()
         assertTrue(hypot(x - 100, y) <= 2.1f, "ended at $x,$y")
     }
+
+    @Test
+    fun `a quick stroke with only a start and an end is a full line`() {
+        draw(4f, 0f to 0f, 300f to 0f)
+        assertEquals(76, points.size)
+        assertEquals(300f, points.last().first, 0.01f)
+    }
 }

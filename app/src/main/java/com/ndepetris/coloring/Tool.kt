@@ -2,6 +2,7 @@ package com.ndepetris.coloring
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Shader
 import java.nio.ByteBuffer
@@ -27,6 +28,12 @@ enum class Tool(val label: String, val widths: List<Float>, private val spacing:
             alpha = 70
             shader = BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
         }
+    }
+
+    /** Draws one step of a stroke, from one point to the next. */
+    fun mark(canvas: Canvas, fromX: Float, fromY: Float, toX: Float, toY: Float, paint: Paint) = when (this) {
+        PENCIL -> canvas.drawCircle(toX, toY, paint.strokeWidth / 2, paint)
+        MARKER -> canvas.drawLine(fromX, fromY, toX, toY, paint)
     }
 
     private companion object {

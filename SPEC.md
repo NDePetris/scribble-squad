@@ -60,9 +60,9 @@ V1 has six screens, and a child should reach a sheet they can color in two taps 
 | Screen | What it shows | How it behaves |
 | --- | --- | --- |
 | Home | A Keep Coloring row of recent pictures, then a shelf of packs | Works offline from the first launch, because every pack ships inside the app |
-| Pack | A grid of sheets, with started ones showing the child’s own coloring | Tapping a started sheet offers Keep Going or Start New; Start New keeps the old picture |
+| Pack | A grid of sheets, with started ones showing the picture colored last | Tapping a started sheet offers Keep Going or Start New; Start New keeps the old picture and opens a blank one |
 | Coloring | The sheet, a tool tray and a color tray | The trays sit at the side in landscape and at the bottom in portrait, and one tap hides them |
-| My Pictures | Every picture, newest first | Each picture offers Color, Play, Save to Photos and Trash |
+| My Pictures | Every picture, newest first, or all pictures of one sheet | Each picture offers Color, Play, Save to Photos and Trash |
 | Replay | The picture redrawing itself | Plays full screen, then offers Play Again and Done |
 | Parent area | Hide packs, trash, storage used | Opens with a two-second hold on the gear, then a 4-digit PIN set on first use |
 
@@ -164,24 +164,40 @@ Rules that protect finished work:
 
 ## Saving, undo and replay
 
-Each picture keeps a log of every stroke, fill, erase, undo and redo. That one log powers replay and crash recovery.
+Each picture keeps a log of everything a child does. That one log powers replay and crash recovery.
+
+In this order, saving must: never lose a whole picture, never interrupt coloring, stay simple, lose little recent work in a crash, and keep the replay exact.
 
 **Files per picture**
 
-- `meta.json` holds the page ID, dates, the lines-on-top setting and the last log entry included in the saved paint.
-- `actions.log` holds the full log, with the brush version used for each stroke.
-- `paint.png` holds the current paint without the lines.
-- `thumb.webp` is the picture shown in My Pictures.
+Every picture is one folder in the app's private storage. A sheet can have any number of pictures. The folder appears with the first stroke.
+
+- `actions-<baseline>.log` holds every stroke, fill, erase, undo, redo and change of the lines-on-top setting, with the brush version, all positions and their timing. It only grows. The baseline is 0 for a log that starts from a blank page. A log that starts from saved paint names that paint.
+- `paint-<number>.bin` holds the exact paint, without the lines, after the action with that number. The app keeps the newest two, and the one that the current log starts from. Older paint is deleted, even if an old log started from it.
+- Both files start with what the picture is: sheet ID and version, page size, checksum of the sections, creation date and the lines-on-top setting. There is no separate file for this that could be lost or disagree. The date a picture was last colored is the date of its newest file.
+- `thumb.webp`, for My Pictures, arrives with that screen. It can always be made again from the paint.
 
 **Saving**
 
-- The log is written as each action finishes. The paint is saved five seconds after the last action, and whenever the app closes or goes to the background.
-- Every save writes a new file first, then swaps it in, so a crash cannot leave half a picture.
-- When a picture opens, the app applies any log entries newer than the saved paint. If the paint is missing or damaged, it rebuilds the picture from the log.
+- One background thread does all writing. Finished actions are written first, and should be on the storage chip within one to two seconds. The drawing thread never waits.
+- The paint is saved five seconds after the last action, after 30 actions without a pause, and when the app goes to the background.
+- Paint and new logs are written to a temporary file with checksums, then swapped in, so a crash can't leave half a file. Older paint is deleted only after that.
+- A crash can lose the stroke in progress and the last second or two.
+- If storage fails, coloring goes on and the app tries again quietly. If more than 8 MB of actions wait, the app keeps the picture and gives up part of the replay: the next saved paint that has every finished action starts a new log. Paint that is behind never does, because the old log may hold newer actions. More coloring can't put off that paint. A child sees a message only after a minute of failures.
+- Android's cloud backup is off, so pictures never leave the tablet by themselves.
+
+**Opening**
+
+- The app reads the log that reaches the latest action. It takes the newest saved paint that still agrees with that log, and repeats the actions after it. Paint that can't be restored is set aside, and the next newest is used. If no paint fits, the app repeats the whole log. All of this happens without a message.
+- A half-written end of a log is ignored. Damaged files are set aside, never deleted.
+- After a damaged log, a new one starts from the best paint that was found.
+- If a sheet's size, version or sections changed, its old pictures stay untouched and aren't opened on it.
+- A picture repeated from its log is exact on the same Android version, and may differ by a shade after an Android update.
 
 **Undo and redo**
 
 - A child can undo at least 30 steps in the current session.
+- If a child fills the whole page over and over faster than the tablet can pack the copies, the oldest steps may go sooner, so that drawing never freezes.
 - Undo stores only the parts of the picture that changed, capped at 64 MB.
 
 **Replay**
@@ -234,7 +250,7 @@ The two riskiest parts, child profile limits and section finding, come first. Ea
 | 1. Section finder | `core` page processing and the `packtool` review page | Ten generated sheets pass automated tests, including ones with gaps, gray backgrounds and blurry lines. Three to five representative real sheets also pass on the review page: every area a child would tap is its own section and none leaks, using per-sheet settings only and no hand editing of the images |
 | 2. Canvas | Layers, zoom and pan, pencil, marker, lines on top | Ten minutes of steady drawing meets the frame target on the June 2022 tablet |
 | 3. All tools | Fill, stay inside, paintbrush, pattern brush, eraser, undo and redo | Automated tests confirm no paint crosses a section edge |
-| 4. Saving | Action log, autosave, recovery | Force-stopping the app 20 times loses at most the stroke in progress |
+| 4. Saving | Action log, autosave, recovery | The app is force-stopped 20 times, and everything that had reached storage is still there. Finished actions normally reach storage within one to two seconds. Losing a little newer work is acceptable |
 | 5. Screens | Home, Pack, My Pictures, trash, squad characters and app icon | A child finds and reopens yesterday’s picture without help |
 | 6. Packs | Built-in packs, hiding packs, PIN and parent area | An app update adds a pack and leaves every saved picture intact |
 | 7. Replay | Replay screen, Save to Photos | A long picture and a short one both replay in 10 to 30 seconds |

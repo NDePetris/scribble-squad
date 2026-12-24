@@ -3,12 +3,9 @@ package com.ndepetris.coloring.core
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.zip.Deflater
-import java.util.zip.Inflater
 
 /** A copy of one tile's pixels. It is made fast and then packed small on another thread. */
 class TileCopy(pixels: ByteArray) {
-    private val size = pixels.size
     private var raw: ByteArray? = pixels
     private var packed: ByteArray? = null
 
@@ -23,15 +20,7 @@ class TileCopy(pixels: ByteArray) {
             it.copyInto(into)
             return
         }
-        val inflater = Inflater()
-        inflater.setInput(packed!!)
-        var at = 0
-        while (at < size) {
-            val count = inflater.inflate(into, at, size - at)
-            check(count > 0) { "The copy is damaged" }
-            at += count
-        }
-        inflater.end()
+        unpack(packed!!, into)
     }
 
     /** Lets go of the pixels, also if packing them is still waiting. */
@@ -43,16 +32,7 @@ class TileCopy(pixels: ByteArray) {
 
     internal fun pack() {
         val pixels = synchronized(this) { raw } ?: return
-        val deflater = Deflater(Deflater.BEST_SPEED)
-        deflater.setInput(pixels)
-        deflater.finish()
-        val buffer = ByteArray(size)
-        var count = 0
-        while (!deflater.finished() && count < size) count += deflater.deflate(buffer, count, size - count)
-        val smaller = deflater.finished() && count < size
-        deflater.end()
-        if (!smaller) return
-        val result = buffer.copyOf(count)
+        val result = pack(pixels) ?: return
         synchronized(this) {
             if (raw == null) return // Dropped in the meantime.
             packed = result

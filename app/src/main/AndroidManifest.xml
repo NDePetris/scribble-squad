@@ -9,7 +9,9 @@
 
     <!-- The CAMERA permission is left out on purpose: the tablet's own camera app takes the picture. -->
 
+    <!-- Backup is off, so that Android never uploads a child's pictures. -->
     <application
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

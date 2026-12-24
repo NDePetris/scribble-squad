@@ -56,6 +56,11 @@ jobs:
           done
           cat emulator.log
           exit 1
-      - run: ./gradlew connectedDebugAndroidTest
-      - name: Show how much undo memory coloring needs
-        run: timeout 20 "$ANDROID_HOME/platform-tools/adb" logcat -d -s UndoRoomTest
+      - run: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.actions=1000
+      - name: Show how much undo memory coloring needs and how long saving takes
+        run: timeout 20 "$ANDROID_HOME/platform-tools/adb" logcat -d -s UndoRoomTest SavingTest
+      - name: Force-stop the app 20 times while it saves
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          ./gradlew installDebug installDebugAndroidTest
+          tools/force-stop-test.sh 20

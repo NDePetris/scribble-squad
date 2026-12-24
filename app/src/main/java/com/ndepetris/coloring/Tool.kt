@@ -14,23 +14,30 @@ import java.util.Random
 import kotlin.math.hypot
 
 /** Widths and spacing are in page pixels. A page's long edge is 2048. */
-enum class Tool(val label: String, val widths: List<Float>, private val spacing: Float, val strokeAlpha: Int = 255) {
+enum class Tool(
+    /** Written in saved pictures, so it never changes. */
+    val id: Int,
+    val label: String,
+    val widths: List<Float>,
+    private val spacing: Float,
+    val strokeAlpha: Int = 255,
+) {
     /** Many faint grainy dots, so going over a spot makes it darker. */
-    PENCIL("Pencil", listOf(7f, 12f, 20f, 32f), spacing = 0.2f),
+    PENCIL(1, "Pencil", listOf(7f, 12f, 20f, 32f), spacing = 0.2f),
 
     /** Solid within one stroke. The whole stroke is see-through, so paint is darker where two overlap. */
-    MARKER("Marker", listOf(24f, 40f, 64f, 100f), spacing = 0.15f, strokeAlpha = 205),
+    MARKER(2, "Marker", listOf(24f, 40f, 64f, 100f), spacing = 0.15f, strokeAlpha = 205),
 
     /** Soft dots that melt together. The width follows the finger's speed, up to these. */
-    BRUSH("Brush", listOf(36f, 60f, 96f, 150f), spacing = 0.08f),
+    BRUSH(3, "Brush", listOf(36f, 60f, 96f, 150f), spacing = 0.08f),
 
-    PATTERN("Pattern", listOf(36f, 60f, 96f, 150f), spacing = 0.15f),
+    PATTERN(4, "Pattern", listOf(36f, 60f, 96f, 150f), spacing = 0.15f),
 
     /** Colors a whole section, so it has no widths. */
-    FILL("Fill", emptyList(), spacing = 0f),
+    FILL(5, "Fill", emptyList(), spacing = 0f),
 
     /** Its stroke is taken away from the paint. The printed lines aren't paint, so they stay. */
-    ERASER("Eraser", listOf(30f, 60f, 100f, 160f), spacing = 0.15f),
+    ERASER(6, "Eraser", listOf(30f, 60f, 100f, 160f), spacing = 0.15f),
     ;
 
     /** How far apart the points of a stroke are. */
@@ -71,12 +78,20 @@ enum class Tool(val label: String, val widths: List<Float>, private val spacing:
         else -> canvas.drawLine(fromX, fromY, toX, toY, paint)
     }
 
-    private companion object {
+    companion object {
+        /**
+         * The look of all brushes, patterns and fills, saved with every stroke. If any of them changes, this goes up and
+         * the old look stays for old strokes. BrushLookTest fails if a look changes by accident.
+         */
+        const val LOOK = 1
+
+        fun of(id: Int) = values().find { it.id == id }
+
         /** Reused, so that drawing creates no garbage. */
-        val spot = RectF()
+        private val spot = RectF()
 
         /** Opaque in the middle, fading to nothing at the edge. */
-        val softDot: Bitmap by lazy {
+        private val softDot: Bitmap by lazy {
             opacity(128) { x, y ->
                 val fromMiddle = hypot(x - 63.5, y - 63.5) / 64
                 val fade = ((1 - fromMiddle) / 0.55).coerceIn(0.0, 1.0)
@@ -85,7 +100,7 @@ enum class Tool(val label: String, val widths: List<Float>, private val spacing:
         }
 
         /** Paper texture, fixed to the page. */
-        val grain: Bitmap by lazy {
+        private val grain: Bitmap by lazy {
             val size = 256
             val random = Random(1)
             val noise = IntArray(size * size) { random.nextInt(256) }

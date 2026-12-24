@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import com.ndepetris.coloring.core.PaintTile
 import com.ndepetris.coloring.core.TileCopy
 import java.nio.ByteBuffer
 import kotlin.math.floor
@@ -98,6 +99,14 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
             copy.read(scratch)
             getOrMake(tile).bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(scratch))
         }
+    }
+
+    /** A copy of everything, for saving. */
+    fun copyAll(): List<PaintTile> = used.map { PaintTile(it, copy(it)!!) }
+
+    fun restore(tile: PaintTile) {
+        tile.read(scratch)
+        getOrMake(tile.index).bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(scratch))
     }
 
     private fun empty(i: Int) {

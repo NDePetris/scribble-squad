@@ -38,16 +38,24 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Start an Android 9 emulator
+        timeout-minutes: 8
         run: |
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-28;default;x86_64"
+          # The two tools below don't agree on where emulators live unless told.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           (yes || true) | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name tablet --package "$image"
           nohup "$ANDROID_HOME/emulator/emulator" -avd tablet -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
-            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { cat emulator.log; exit 1; }
+          for try in $(seq 90); do
+            kill -0 $! || break
+            [ "$(timeout 5 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed)" = 1 ] && exit 0
+            sleep 2
+          done
+          cat emulator.log
+          exit 1
       - run: ./gradlew connectedDebugAndroidTest
       - name: Show how much undo memory coloring needs
-        if: always()
-        run: '"$ANDROID_HOME/platform-tools/adb" logcat -d -s UndoRoomTest'
+        run: timeout 20 "$ANDROID_HOME/platform-tools/adb" logcat -d -s UndoRoomTest

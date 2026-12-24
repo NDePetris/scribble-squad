@@ -2,7 +2,6 @@ package com.ndepetris.coloring.core
 
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.ScheduledExecutorService
 
@@ -35,23 +34,15 @@ class PictureStore(
         val isPreviewFresh = preview == files.preview(revision)
 
         /** When it was last colored. */
-        val modified: Long = (files.logs().map(files::log) + files.paints().map(files::paint)).maxOfOrNull(::timeOf) ?: 0
-    }
-
-    private companion object {
-        /** On Android 9, [File.lastModified] leaves out the milliseconds, and two pictures could swap places. */
-        fun timeOf(file: File): Long = try {
-            Files.getLastModifiedTime(file.toPath()).toMillis()
-        } catch (_: IOException) {
-            0
-        }
+        val modified: Long = (files.logs().map(files::log) + files.paints().map(files::paint)).maxOfOrNull { it.lastModified() } ?: 0
     }
 
     /** The pictures of one sheet, or all of them, the last colored one first. */
     fun pictures(sheetId: String? = null): List<Entry> = folder.listFiles().orEmpty()
         .mapNotNull { files -> PictureFiles(files).let { it.readInfo()?.let { info -> Entry(it, info) } } }
         .filter { sheetId == null || it.info.sheet.id == sheetId }
-        .sortedByDescending { it.modified }
+        // Android 9 counts file times in whole seconds, so the newer of two pictures decides if they are the same.
+        .sortedWith(compareByDescending<Entry> { it.modified }.thenByDescending { it.info.created })
 
     /** The last colored picture of this sheet that can be opened, or a new one. */
     fun openLatest(sheet: Sheet): Picture = pictures(sheet.id).firstNotNullOfOrNull { open(it, sheet) } ?: startNew(sheet)

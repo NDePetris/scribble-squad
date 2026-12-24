@@ -526,6 +526,22 @@ class PictureStoreTest {
         Canvas(assertNotNull(open(pictures(sheet.id).single { it.id == canvas.picture.folder.name }, sheet)))
     }
 
+    /** Android 9 knows the time of a file only to the second. */
+    @Test
+    fun `of pictures colored in the same second the newer one comes first`() {
+        val store = store()
+        val ids = List(6) {
+            Thread.sleep(3)
+            val canvas = Canvas(onThread { store.startNew(sheet) })
+            canvas.paint()
+            canvas.leave()
+            settle()
+            canvas.picture.folder.name
+        }
+        root.walk().filter { it.isFile }.forEach { it.setLastModified(1_000_000) }
+        assertEquals(ids.reversed(), onThread { store.pictures() }.map { it.id })
+    }
+
     @Test
     fun `switching between pictures at once mixes nothing up`() {
         val store = store()

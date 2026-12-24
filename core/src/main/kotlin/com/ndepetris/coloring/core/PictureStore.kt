@@ -2,6 +2,7 @@ package com.ndepetris.coloring.core
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.ScheduledExecutorService
 
@@ -34,7 +35,16 @@ class PictureStore(
         val isPreviewFresh = preview == files.preview(revision)
 
         /** When it was last colored. */
-        val modified: Long = (files.logs().map(files::log) + files.paints().map(files::paint)).maxOfOrNull { it.lastModified() } ?: 0
+        val modified: Long = (files.logs().map(files::log) + files.paints().map(files::paint)).maxOfOrNull(::timeOf) ?: 0
+    }
+
+    private companion object {
+        /** On Android 9, [File.lastModified] leaves out the milliseconds, and two pictures could swap places. */
+        fun timeOf(file: File): Long = try {
+            Files.getLastModifiedTime(file.toPath()).toMillis()
+        } catch (_: IOException) {
+            0
+        }
     }
 
     /** The pictures of one sheet, or all of them, the last colored one first. */

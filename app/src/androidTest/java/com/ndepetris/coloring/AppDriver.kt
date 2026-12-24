@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.GridView
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -47,8 +48,9 @@ class AppDriver {
         view.isShown && (view.contentDescription?.toString() == name || view.contentDescription == null && (view as? TextView)?.text?.toString() == name)
     }
 
+    /** Looks further down the cards if it isn't on the screen, as small screens show only a few. */
     fun tap(name: String) {
-        waitFor(name) { find(name)?.takeIf { it.isLaidOut } }
+        waitFor(name) { find(name)?.takeIf { it.isLaidOut } ?: null.also { scroll() } }
         onScreen { checkNotNull(find(name)).performClick() }
     }
 
@@ -60,6 +62,10 @@ class AppDriver {
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             page.dispatchTouchEvent(MotionEvent.obtain(now, now, action, page.width * x, page.height * y, 0))
         }
+    }
+
+    private fun scroll() = all(main.window.decorView).filterIsInstance<GridView>().filter { it.isShown && it.count > 0 }.forEach {
+        it.setSelection((it.lastVisiblePosition + 1) % it.count)
     }
 
     private fun all(view: View): Sequence<View> = sequence {

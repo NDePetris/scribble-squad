@@ -2,6 +2,7 @@ package com.ndepetris.coloring
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -36,6 +37,14 @@ class HomeScreen(main: MainActivity) : Screen(main) {
             addTitle("Other pictures")
             addView(shelf(pictures.drop(1).take(MOST_RECENT).map(::pictureCard)))
         }
+        if (latest == null || !isWide) addView(packs())
+    }
+
+    private val isWide get() = main.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    private fun packs() = LinearLayout(main).apply {
+        orientation = LinearLayout.VERTICAL
+        clipToPadding = false
         addTitle("Coloring packs")
         addView(shelf(main.packs.map(::packCard)))
     }
@@ -70,7 +79,7 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         val page = main.pages.getValue(latest.info.sheet.id)
         val open = { main.open(page) { open(latest, it) } }
         val preview = PreviewView(main).also { main.previews.show(it, latest, page) }
-        val width = content.resources.displayMetrics.run { minOf((widthPixels * 0.45).toInt(), (heightPixels * 0.42).toInt()) }
+        val width = content.resources.displayMetrics.run { minOf((widthPixels * 0.45).toInt(), (heightPixels * 0.44).toInt()) }
         val words = LinearLayout(main).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -82,8 +91,9 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         }
         return main.row(
             main.card(preview, "Keep coloring ${page.title}", null, open).apply { layoutParams = LinearLayout.LayoutParams(width, WRAP) },
-            words.apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) },
+            words.apply { layoutParams = if (isWide) LinearLayout.LayoutParams(dp(290), WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f) },
         ).apply {
+            if (isWide) addView(packs().apply { setPadding(dp(28), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP, 1f)) // There is room beside it.
             setPadding(0, content.dp(6), 0, content.dp(6))
             clipToPadding = false
         }

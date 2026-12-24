@@ -1,0 +1,69 @@
+package com.ndepetris.coloring
+
+import android.content.Intent
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.Assert.assertTrue
+
+/** Uses the real app like a child would. It starts without any pictures, so never run it on a tablet that holds some. */
+class AppDriver {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val files: File = instrumentation.targetContext.filesDir
+    val main: MainActivity
+
+    init {
+        onSavingThread { listOf("pictures", "pictures-trash").forEach { File(files, it).deleteRecursively() } }
+        val intent = Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        main = instrumentation.startActivitySync(intent) as MainActivity
+        waitFor("Home") { find("Coloring packs") }
+    }
+
+    fun finish() = onScreen { main.finish() }
+
+    fun <T> onSavingThread(work: () -> T): T = MainActivity.savingThread.submit<T> { work() }.get()
+
+    fun <T> onScreen(work: () -> T): T {
+        var result: Result<T>? = null
+        instrumentation.runOnMainSync { result = runCatching(work) }
+        return result!!.getOrThrow()
+    }
+
+    fun <T> waitFor(what: String, look: () -> T?): T {
+        val end = SystemClock.uptimeMillis() + 30_000
+        while (true) {
+            onScreen(look)?.let { return it }
+            assertTrue("no $what", SystemClock.uptimeMillis() < end)
+            Thread.sleep(20)
+        }
+    }
+
+    /** The first thing on the screen with this text or description. */
+    fun find(name: String): View? = all(main.window.decorView).firstOrNull { view ->
+        view.isShown && (view.contentDescription?.toString() == name || view.contentDescription == null && (view as? TextView)?.text?.toString() == name)
+    }
+
+    fun tap(name: String) {
+        waitFor(name) { find(name)?.takeIf { it.isLaidOut } }
+        onScreen { checkNotNull(find(name)).performClick() }
+    }
+
+    fun waitForColoring(): ColoringScreen = waitFor("coloring") { (main.screen as? ColoringScreen)?.takeIf { it.page.width > 0 } }
+
+    /** A tap in the middle of the page, or at another spot from 0 to 1. */
+    fun tapPage(page: ColoringView, x: Float = 0.5f, y: Float = 0.5f) = onScreen {
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            page.dispatchTouchEvent(MotionEvent.obtain(now, now, action, page.width * x, page.height * y, 0))
+        }
+    }
+
+    private fun all(view: View): Sequence<View> = sequence {
+        yield(view)
+        if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(all(view.getChildAt(i)))
+    }
+}

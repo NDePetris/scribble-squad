@@ -104,6 +104,13 @@ class TouchRules(private val actions: Actions) {
         zooming.clear()
     }
 
+    /** The page is about to move or go away. What was drawn stays. */
+    fun finish() {
+        if (drawing != null) actions.finishStroke()
+        drawing = null
+        zooming.clear()
+    }
+
     /** Fingers that nearly touch would make the zoom jump, so short distances all count the same. */
     private fun apart(x1: Float, y1: Float, x2: Float, y2: Float) = max(hypot(x1 - x2, y1 - y2), CLOSEST_FINGERS)
 

@@ -11,7 +11,7 @@ import org.junit.Test
 /** SPEC.md asks for at least 30 undo steps in 64 MB. This colors a real, full-size page to see if they fit. */
 class UndoRoomTest {
     private val random = Random(3)
-    private val sections = InstrumentationRegistry.getInstrumentation().targetContext.assets.open("sections.bin").buffered()
+    private val sections = InstrumentationRegistry.getInstrumentation().targetContext.assets.open("packs/generated/under-the-sea/sections.bin").buffered()
         .use { SectionMap.read(it, WIDTH, HEIGHT) }
 
     /** A child's pace: packing is done before the next step. */

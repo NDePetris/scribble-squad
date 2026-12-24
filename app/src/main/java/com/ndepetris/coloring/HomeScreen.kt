@@ -1,0 +1,137 @@
+package com.ndepetris.coloring
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import com.ndepetris.coloring.core.PictureStore
+
+/** The picture colored last, then other recent ones, then the packs. */
+class HomeScreen(main: MainActivity) : Screen(main) {
+    private val content = LinearLayout(main).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(8), dp(18), dp(24))
+    }
+    override val view = ScrollView(main).apply { addView(content) }
+    private var pictures = emptyList<PictureStore.Entry>()
+
+    override fun refresh() = main.load({ main.store.pictures() }) { found ->
+        pictures = found.filter { it.info.sheet.id in main.pages }
+        build()
+    }
+
+    override fun turn() = build()
+
+    private fun build() = content.run {
+        removeAllViews()
+        addView(header())
+        val latest = pictures.firstOrNull()
+        if (latest == null) addView(welcome()) else addView(keepColoring(latest))
+        if (pictures.size > 1) {
+            addTitle("Other pictures")
+            addView(shelf(pictures.drop(1).take(MOST_RECENT).map(::pictureCard)))
+        }
+        addTitle("Coloring packs")
+        addView(shelf(main.packs.map(::packCard)))
+    }
+
+    private fun header() = main.row(
+        main.words("Scribble Squad", 30f).apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) },
+        // For the tablet tests only. It goes away once both Fire tablets pass.
+        main.words(if (main.isTesting) "Test: on" else "Test", 12f, heavy = false).apply {
+            gravity = Gravity.CENTER
+            alpha = 0.7f
+            layoutParams = LinearLayout.LayoutParams(dp(64), dp(48))
+            setOnClickListener { chooseTest() }
+        },
+    )
+
+    private fun chooseTest() {
+        val numbers = if (main.isTesting) "Hide the numbers while coloring" else "Show the numbers while coloring"
+        AlertDialog.Builder(main).setTitle("Test").setItems(arrayOf(numbers, "Tablet check")) { _, which ->
+            if (which == 0) {
+                main.isTesting = !main.isTesting
+                build()
+            } else {
+                main.startActivity(Intent(main, CheckActivity::class.java))
+            }
+        }.show()
+    }
+
+    private fun welcome() = main.words("Pick a sheet and start coloring!", 20f, heavy = false).apply { setPadding(0, content.dp(12), 0, 0) }
+
+    /** The biggest thing on the screen, because most of the time a child wants to go on. */
+    private fun keepColoring(latest: PictureStore.Entry): View {
+        val page = main.pages.getValue(latest.info.sheet.id)
+        val open = { main.open(page) { open(latest, it) } }
+        val preview = PreviewView(main).also { main.previews.show(it, latest, page) }
+        val width = content.resources.displayMetrics.run { minOf((widthPixels * 0.45).toInt(), (heightPixels * 0.42).toInt()) }
+        val words = LinearLayout(main).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(16), 0, 0, 0)
+            addView(main.words(page.title, 22f).apply { gravity = Gravity.CENTER })
+            val wide = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) }
+            addView(main.button("Keep Coloring", R.drawable.tool_pencil, SUN, 18f, open), wide)
+            addView(main.button("My Pictures", R.drawable.ic_pictures, GRAPE, 18f) { main.show(PicturesScreen(main, null)) }, wide)
+        }
+        return main.row(
+            main.card(preview, "Keep coloring ${page.title}", null, open).apply { layoutParams = LinearLayout.LayoutParams(width, WRAP) },
+            words.apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) },
+        ).apply {
+            setPadding(0, content.dp(6), 0, content.dp(6))
+            clipToPadding = false
+        }
+    }
+
+    private fun pictureCard(picture: PictureStore.Entry): View {
+        val page = main.pages.getValue(picture.info.sheet.id)
+        val preview = PreviewView(main).also { main.previews.show(it, picture, page) }
+        return main.card(preview, page.title, null) { main.open(page) { open(picture, it) } }.sized(132)
+    }
+
+    /** Three of its sheets, overlapping like loose paper. */
+    private fun packCard(pack: Pack): View {
+        val fan = FrameLayout(main)
+        for ((i, page) in pack.pages.take(3).withIndex().reversed()) {
+            val sheet = FrameLayout(main).apply {
+                background = rounded(Color.WHITE, dp(12))
+                elevation = dp(4 - i).toFloat()
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                addView(PreviewView(main).also { main.previews.show(it, page) })
+                rotation = listOf(-4f, 3f, 9f)[i]
+            }
+            fan.addView(sheet, FrameLayout.LayoutParams(content.dp(110), WRAP).apply { setMargins(content.dp(14 + 62 * i), content.dp(14), content.dp(14), content.dp(14)) })
+        }
+        return LinearLayout(main).apply {
+            orientation = LinearLayout.VERTICAL
+            elevation = dp(2).toFloat()
+            pressable(Color.WHITE, 20) { main.show(PackScreen(main, pack)) }
+            contentDescription = pack.title
+            addView(fan)
+            addView(main.words(pack.title, 19f).apply { setPadding(dp(18), 0, dp(18), 0) })
+            addView(main.words("${pack.pages.size} sheets", 15f, heavy = false).apply { setPadding(dp(18), 0, dp(18), dp(14)) })
+        }.sized(WRAP)
+    }
+
+    private fun View.sized(widthDp: Int) = apply {
+        layoutParams = LinearLayout.LayoutParams(if (widthDp > 0) dp(widthDp) else widthDp, WRAP).apply { setMargins(0, dp(6), dp(14), dp(10)) }
+    }
+
+    private fun shelf(cards: List<View>) = HorizontalScrollView(main).apply {
+        isHorizontalScrollBarEnabled = false
+        clipToPadding = false
+        addView(main.row(*cards.toTypedArray()))
+    }
+
+    private fun LinearLayout.addTitle(text: String) = addView(main.words(text, 20f).apply { setPadding(0, dp(18), 0, dp(4)) })
+
+    private companion object {
+        const val MOST_RECENT = 8
+    }
+}

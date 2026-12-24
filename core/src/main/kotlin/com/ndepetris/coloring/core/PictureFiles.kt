@@ -68,13 +68,26 @@ internal class LogScan(val info: PictureInfo, val baseline: Int) {
  * `paint-<number>.bin` is the paint right after that action. `actions-<baseline>.log` holds the actions after the paint
  * with number baseline, or after a blank page if that is 0. A second log exists only if the first was damaged or has a gap.
  */
-internal class PictureFiles(val folder: File) {
+internal class PictureFiles(folder: File) {
+    /** The trash moves the whole folder, also while something is still waiting to be saved in it. */
+    @Volatile var folder = folder
+        internal set
+
     fun log(baseline: Int) = File(folder, "actions-$baseline.log")
     fun paint(number: Int) = File(folder, "paint-$number.bin")
 
     /** Numbers, newest first. */
     fun logs() = numbers(LOG_NAME)
     fun paints() = numbers(PAINT_NAME)
+
+    /** Changes with every change of the picture. Tells whether a preview is still right, without reading any file. */
+    fun revision(): String {
+        val log = logs().firstOrNull()
+        return "${paints().firstOrNull() ?: 0}-${log ?: 0}-${log?.let { log(it).length() } ?: 0}"
+    }
+
+    fun preview(revision: String) = File(folder, "preview-$revision.webp")
+    fun previews() = folder.listFiles().orEmpty().filter { it.name.startsWith("preview-") && it.name.endsWith(".webp") }
 
     private fun numbers(name: Regex) =
         folder.list().orEmpty().mapNotNull { name.matchEntire(it)?.groupValues?.get(1)?.toInt() }.sortedDescending()

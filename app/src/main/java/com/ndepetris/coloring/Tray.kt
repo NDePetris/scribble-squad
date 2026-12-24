@@ -2,10 +2,12 @@ package com.ndepetris.coloring
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.ShapeDrawable
@@ -19,11 +21,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * Every button of the coloring screen: tools, then sizes and switches, then a strip of patterns and colors
- * that scrolls. The buttons are plain stand-ins until the squad characters arrive in step 5.
+ * Every button of the coloring screen: a strip of patterns and colors that scrolls, then sizes and switches, and the
+ * squad at the edge of the screen, between the ways home and to hide it all.
  */
 @SuppressLint("ViewConstructor") // Only made in code.
-class Tray(context: Context, private val page: ColoringView, private val openTabletCheck: () -> Unit) : LinearLayout(context) {
+class Tray(context: Context, private val page: ColoringView, private val home: () -> Unit, private val hide: () -> Unit) : LinearLayout(context) {
     private val buttons = mutableListOf<TrayButton>()
     private val recent = mutableListOf<Int>()
     private val strip = LinearLayout(context)
@@ -33,16 +35,15 @@ class Tray(context: Context, private val page: ColoringView, private val openTab
     fun arrange(upright: Boolean) {
         removeAllViews()
         buttons.clear()
-        setBackgroundColor(Color.rgb(226, 226, 232))
+        setBackgroundColor(PAPER)
         orientation = if (upright) HORIZONTAL else VERTICAL
-        addLine(toolLine(), upright)
-        addLine(settingLine(), upright)
-
         (strip.parent as ViewGroup?)?.removeView(strip)
         strip.orientation = if (upright) VERTICAL else HORIZONTAL
         val scroller: FrameLayout = if (upright) ScrollView(context) else HorizontalScrollView(context)
         scroller.addView(strip)
         addView(scroller, if (upright) LayoutParams(WRAP, MATCH) else LayoutParams(MATCH, WRAP))
+        addLine(settingLine(), upright, BUTTON_DP)
+        addLine(toolLine(), upright, TOOL_DP)
         fillStrip()
         refresh()
     }
@@ -58,32 +59,46 @@ class Tray(context: Context, private val page: ColoringView, private val openTab
         refresh()
     }
 
-    private fun toolLine() = Tool.values().map { tool ->
-        button(tool.label, { page.tool == tool }) {
+    private fun toolLine() = listOf(button("Home", R.drawable.ic_home, action = home)) + Tool.values().map { tool ->
+        button(tool.label, art(tool), { page.tool == tool }) {
             page.tool = tool
             fillStrip()
             (strip.parent as FrameLayout).scrollTo(0, 0)
         }
-    } + button("Undo", isOn = { page.canUndo }) { page.undo() } + button("Redo", isOn = { page.canRedo }) { page.redo() }
+    } + button("Hide", R.drawable.ic_hide, action = hide)
+
+    private fun art(tool: Tool) = when (tool) {
+        Tool.PENCIL -> R.drawable.tool_pencil
+        Tool.MARKER -> R.drawable.tool_marker
+        Tool.BRUSH -> R.drawable.tool_brush
+        Tool.PATTERN -> R.drawable.tool_pattern
+        Tool.FILL -> R.drawable.tool_fill
+        Tool.ERASER -> R.drawable.tool_eraser
+    }
 
     private fun settingLine() = listOf("S", "M", "L", "XL").mapIndexed { size, name ->
-        button(name, { page.size == size && page.tool != Tool.FILL }, { page.tool != Tool.FILL }) { page.size = size }
-    } + button("Stay inside", { page.stayInside }) { page.stayInside = !page.stayInside } +
-        button("Lines on top", { page.linesOnTop }) { page.linesOnTop = !page.linesOnTop } +
-        button("Tablet check", action = openTabletCheck)
+        val dot = rounded(INK, dp(20)).apply { setSize(dp(6 + 5 * size), dp(6 + 5 * size)) }
+        TrayButton(context, name, { page.size == size && page.tool != Tool.FILL }, { page.tool != Tool.FILL }, dot) {
+            page.size = size
+            refresh()
+        }
+    } + button("Inside", R.drawable.ic_inside, { page.stayInside }) { page.stayInside = !page.stayInside } +
+        button("Lines", R.drawable.ic_lines, { page.linesOnTop }) { page.linesOnTop = !page.linesOnTop } +
+        button("Undo", R.drawable.ic_undo, isOn = { page.canUndo }) { page.undo() } +
+        button("Redo", R.drawable.ic_redo, isOn = { page.canRedo }) { page.redo() }
 
-    private fun button(name: String, isChosen: () -> Boolean = { false }, isOn: () -> Boolean = { true }, action: () -> Unit) =
-        TrayButton(context, name, isChosen, isOn) {
+    private fun button(name: String, art: Int, isChosen: () -> Boolean = { false }, isOn: () -> Boolean = { true }, action: () -> Unit) =
+        TrayButton(context, name, isChosen, isOn, context.getDrawable(art)) {
             action()
             refresh()
         }
 
-    private fun addLine(line: List<TrayButton>, upright: Boolean) {
+    private fun addLine(line: List<TrayButton>, upright: Boolean, thicknessDp: Int) {
         val group = LinearLayout(context).apply {
             orientation = if (upright) VERTICAL else HORIZONTAL
             isBaselineAligned = false // Or a two-line label pushes its button down.
         }
-        val thickness = dp(BUTTON_DP)
+        val thickness = dp(thicknessDp)
         for (button in line) {
             group.addView(button, if (upright) LayoutParams(thickness, 0, 1f) else LayoutParams(0, thickness, 1f))
         }
@@ -144,23 +159,21 @@ class Tray(context: Context, private val page: ColoringView, private val openTab
 
     private fun refresh() = (buttons + stripButtons).forEach { it.refresh() }
 
-    private fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()
-
-    private companion object {
-        const val MATCH = LayoutParams.MATCH_PARENT
-        const val WRAP = LayoutParams.WRAP_CONTENT
-        const val BUTTON_DP = 48
-        const val MOST_RECENT = 6
+    companion object {
+        const val TOOL_DP = 72
+        private const val BUTTON_DP = 52
+        private const val MOST_RECENT = 6
     }
 }
 
-/** A plain labeled button with a dark outline while it is chosen, and a faded label while it is off. */
+/** A button with a dark outline while it is chosen, also on yellow if it has [art]. It fades while it is off. */
 @SuppressLint("ViewConstructor") // Only made in code.
 class TrayButton(
     context: Context,
     name: String,
     private val isChosen: () -> Boolean = { false },
     private val isOn: () -> Boolean = { true },
+    private val art: Drawable? = null,
     fill: (Paint) -> Unit = { it.color = Color.WHITE },
     action: () -> Unit,
 ) : TextView(context) {
@@ -168,17 +181,40 @@ class TrayButton(
     private val corner = 10 * resources.displayMetrics.density
     private val outline = GradientDrawable().apply {
         cornerRadius = corner
-        setStroke(2 * inset, Color.rgb(58, 46, 140))
+        setStroke(3 * inset / 2, INK)
     }
+    private val face = ShapeDrawable(RoundRectShape(FloatArray(8) { corner }, null, null)).apply { fill(paint) }
 
     init {
         text = name
         textSize = 10f
         gravity = Gravity.CENTER
-        setTextColor(Color.BLACK)
-        background = InsetDrawable(ShapeDrawable(RoundRectShape(FloatArray(8) { corner }, null, null)).apply { fill(paint) }, inset)
+        setTextColor(INK)
+        background = InsetDrawable(face, inset)
+        if (art != null) {
+            contentDescription = name
+            text = name
+            setPadding(0, 2 * inset, 0, 2 * inset)
+        }
         setOnClickListener { action() }
         refresh()
+    }
+
+    /** The label sits at the bottom, and the art takes the room above it. */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val art = art ?: return
+        gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+        val room = minOf(w - 4 * inset, h - 4 * inset - lineHeight)
+        val side = minOf(room, if (art.intrinsicWidth > ART_DP * resources.displayMetrics.density) room else art.intrinsicWidth)
+        val left = (w - side) / 2
+        val top = 2 * inset + (room - side) / 2
+        art.setBounds(left, top, left + side, top + side)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        art?.draw(canvas)
     }
 
     /** Runs after every stroke, so it only touches what changed. */
@@ -187,12 +223,21 @@ class TrayButton(
         if (chosen != isSelected) {
             isSelected = chosen
             foreground = if (chosen) InsetDrawable(outline, inset) else null
+            if (art != null) {
+                face.paint.color = if (chosen) PALE_SUN else Color.WHITE
+                invalidate()
+            }
         }
         val on = isOn()
         if (on != isEnabled) {
             isEnabled = on
-            setTextColor(if (on) Color.BLACK else Color.LTGRAY)
+            alpha = if (on) 1f else 0.35f
         }
+    }
+
+    private companion object {
+        /** Smaller art, such as an icon or a dot, keeps its size. */
+        const val ART_DP = 30
     }
 }
 

@@ -516,6 +516,158 @@ class PictureStoreTest {
         assertEquals(again.paint, reopen().paint)
     }
 
+    private fun Canvas.leave() = saver.close(
+        if (saver.isPaintBehind) listOf(PaintTile(0, ByteArray(PaintTile.BYTES).also { ByteBuffer.wrap(it).putInt(paint) })) else null,
+    )
+
+    private fun <T> onThread(work: () -> T): T = thread.submit<T> { work() }.get()
+
+    private fun PictureStore.openAgain(canvas: Canvas) = onThread {
+        Canvas(assertNotNull(open(pictures(sheet.id).single { it.id == canvas.picture.folder.name }, sheet)))
+    }
+
+    @Test
+    fun `switching between pictures at once mixes nothing up`() {
+        val store = store()
+        var canvases = List(4) { onThread { Canvas(store.startNew(sheet)) } }
+        repeat(40) {
+            canvases = canvases.map { canvas ->
+                repeat(1 + random.nextInt(3)) { canvas.paint() }
+                if (random.nextBoolean()) canvas.save()
+                if (random.nextBoolean()) canvas.undo()
+                canvas.leave()
+                val again = store.openAgain(canvas)
+                assertEquals(canvas.paint, again.paint)
+                assertEquals(canvas.picture.folder, again.picture.folder)
+                again
+            }
+        }
+        canvases.forEach { it.leave() }
+        settle()
+        assertEquals(canvases.map { it.paint }, canvases.map { store().openAgain(it).paint })
+    }
+
+    @Test
+    fun `what storage refused is still saved after the child has left`() {
+        val disk = ShakyDisk()
+        val store = store(disk)
+        val canvas = onThread { Canvas(store.startNew(sheet)) }
+        canvas.paint(1)
+        settle()
+        disk.isFull = true
+        canvas.paint(2)
+        canvas.save()
+        canvas.paint(4)
+        canvas.leave()
+        settle()
+        // Another picture gets along, and the first one still comes back as it was left.
+        val other = onThread { Canvas(store.startNew(sheet)) }
+        other.paint(9)
+        val again = store.openAgain(canvas)
+        assertEquals(canvas.paint, again.paint)
+        again.paint(5)
+        again.leave()
+        disk.isFull = false
+        waitUntil("both are saved") { again.saver.durable == again.saver.completed && other.saver.durable == 1 }
+        settle()
+        assertEquals(again.paint, store().openAgain(canvas).paint)
+        assertEquals(other.paint, store().openAgain(other).paint)
+    }
+
+    @Test
+    fun `a late save never brings a picture back from the trash, and undo loses nothing`() {
+        for (putBackFirst in listOf(false, true)) {
+            root.listFiles()!!.forEach { it.deleteRecursively() }
+            val disk = ShakyDisk()
+            val pictures = File(root, "pictures")
+            val store = PictureStore(pictures, thread, disk) { true }
+            val canvas = onThread { Canvas(store.startNew(sheet)) }
+            val id = canvas.picture.folder.name
+            canvas.paint(1)
+            canvas.save()
+            settle()
+            disk.isFull = true
+            canvas.paint(2)
+            canvas.leave()
+            settle()
+            assertFalse(onThread { store.moveToTrash(id) }, "storage refuses this too")
+            assertEquals(1, onThread { store.pictures() }.size)
+            // Only the trash works again, while the save waits for its next try.
+            canvas.saver.firstRetryMs = 300
+            settle()
+            val busy = CountDownLatch(1)
+            thread.execute {
+                disk.isFull = false
+                store.moveToTrash(id)
+                if (putBackFirst) store.putBack(id)
+                busy.countDown()
+            }
+            busy.await()
+            waitUntil("the last paint is saved") { canvas.saver.durable == 2 }
+            settle()
+            assertEquals(if (putBackFirst) listOf(id) else emptyList(), pictures.list()!!.toList())
+            if (!putBackFirst) assertTrue(onThread { store.putBack(id) })
+            val again = onThread { Canvas(PictureStore(pictures, thread) { true }.openLatest(sheet)) }
+            assertEquals(canvas.paint, again.paint)
+        }
+    }
+
+    @Test
+    fun `a crash while trashing or putting back leaves the whole picture in one place`() {
+        val pictures = File(root, "pictures")
+        for (crash in 1..2) {
+            root.listFiles()!!.forEach { it.deleteRecursively() }
+            val disk = ShakyDisk()
+            val store = PictureStore(pictures, thread, disk) { true }
+            val canvas = onThread { Canvas(store.startNew(sheet)) }
+            canvas.session()
+            canvas.leave()
+            settle()
+            val id = canvas.picture.folder.name
+            fun files(folder: File) = folder.listFiles().orEmpty().associate { it.name to it.readBytes().toList() }
+            val before = files(File(pictures, id))
+            disk.crashAt = disk.steps + crash
+            onThread { store.moveToTrash(id) && store.putBack(id) }
+            val places = listOf(pictures, File(root, "pictures-trash")).map { File(it, id) }.filter { it.exists() }
+            assertEquals(before, files(places.single()))
+        }
+    }
+
+    @Test
+    fun `a preview belongs to one revision and is made again after a change`() {
+        val store = store()
+        val canvas = onThread { Canvas(store.startNew(sheet)) }
+        fun entry() = onThread { store.pictures().single() }
+        canvas.paint(1)
+        canvas.save()
+        settle()
+        val first = entry()
+        assertNull(first.preview)
+        assertFalse(first.isPreviewFresh)
+        assertEquals(1, store.readPaint(first)!!.second.size)
+        onThread { store.savePreview(first, byteArrayOf(1)) }
+        assertTrue(entry().isPreviewFresh)
+        canvas.paint(2)
+        settle()
+        assertEquals(listOf<Byte>(1), entry().preview!!.readBytes().toList(), "the old one still shows for now")
+        assertFalse(entry().isPreviewFresh)
+        onThread { store.savePreview(first, byteArrayOf(9)) }
+        assertFalse(entry().isPreviewFresh, "a late preview of the old picture is dropped")
+        val second = entry()
+        onThread { store.savePreview(second, byteArrayOf(2)) }
+        assertEquals(listOf<Byte>(2), entry().preview!!.readBytes().toList())
+        assertEquals(1, canvas.picture.folder.list()!!.count { it.startsWith("preview") })
+        entry().preview!!.delete()
+        assertFalse(entry().isPreviewFresh)
+        assertEquals(canvas.paint, reopen().paint)
+        // The picture moved, so a late preview must not make a folder where it was.
+        val third = entry()
+        onThread { store.moveToTrash(third.id); store.savePreview(third, byteArrayOf(3)) }
+        assertEquals(0, onThread { store.pictures() }.size)
+        assertFalse(File(root, third.id).exists())
+        File(root.path + "-trash").deleteRecursively()
+    }
+
     @Test
     fun `paint never goes onto a sheet that changed`() {
         val canvas = Canvas(store().startNew(sheet))

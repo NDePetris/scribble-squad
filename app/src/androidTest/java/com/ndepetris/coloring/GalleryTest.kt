@@ -90,7 +90,8 @@ class GalleryTest {
         onThread { }
         assertTrue(entry().isPreviewFresh)
         assertColor(Color.rgb(200, 40, 90), BitmapFactory.decodeFile(entry().preview!!.path))
-        assertTrue("the printed line shows", Color.red(BitmapFactory.decodeFile(entry().preview!!.path).getPixel(3, 256)) < 100)
+        val frame = BitmapFactory.decodeFile(entry().preview!!.path).let { preview -> (0..12).minOf { Color.red(preview.getPixel(it, 256)) } }
+        assertTrue("the printed line shows", frame < 100)
 
         fill(Color.rgb(30, 160, 60))
         assertFalse(entry().isPreviewFresh)

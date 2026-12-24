@@ -165,7 +165,7 @@ class SavingTest {
         folder.deleteRecursively()
         val child = Child(100 + round!!.toLong(), onThread { store.openLatest(sheet) })
         val saver = child.picture!!.saver
-        Log.i(TAG, "started")
+        Log.i(TAG, "round $round: started")
         while (true) {
             child.act()
             if (child.count % 6 == 0) child.savePaint()

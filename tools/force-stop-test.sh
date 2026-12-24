@@ -10,12 +10,14 @@ most_lost=0
 RANDOM=4
 
 run() { adb shell am instrument -w -e round "$1" -e durable "$2" -e class "$app.SavingTest#$3" "$app.test/androidx.test.runner.AndroidJUnitRunner"; }
-log() { adb logcat -d -s SavingTest:I; }
+# Only this round's lines. Clearing the log can leave old ones behind.
+log() { adb logcat -d -s SavingTest:I | grep "round $round: "; }
 
 for round in $(seq "$rounds"); do
     adb logcat -c
     run "$round" 0 colorUntilStopped > /dev/null 2>&1 &
-    for wait in $(seq 300); do log | grep -q started && break; sleep 0.2; done
+    started=no
+    for try in $(seq 300); do log | grep -q started && started=yes && break; sleep 0.2; done
     sleep "$((RANDOM % 5)).$((RANDOM % 10))"
     adb shell am force-stop "$app"
     wait
@@ -24,13 +26,13 @@ for round in $(seq "$rounds"); do
     durable=$(sed -E 's/.*, ([0-9]+) durable.*/\1/' <<< "${last:-, 0 durable}")
     result=$(run "$round" "$durable" checkAfterStop)
     kept=$(log | sed -nE 's/.*kept ([0-9]+),.*/\1/p' | tail -1)
-    if grep -q "^OK" <<< "$result" && [ -n "$kept" ]; then
+    if [ $started = yes ] && grep -q "^OK" <<< "$result" && [ -n "$kept" ]; then
         lost=$((completed > kept ? completed - kept : 0))
         most_lost=$((lost > most_lost ? lost : most_lost))
         echo "Round $round: $completed finished, $durable safe, $kept kept, $lost lost"
     else
         failed=$((failed + 1))
-        echo "Round $round FAILED with $completed finished and $durable safe:"
+        echo "Round $round FAILED with $completed finished and $durable safe (started: $started):"
         echo "$result"
     fi
 done

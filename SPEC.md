@@ -49,7 +49,7 @@ V1 covers the whole loop of picking, coloring, saving and replaying. The full ve
 | Adding sheets | Packs made on a computer and built into the app | File on the tablet, direct link, photo of a paper page, picking an image from a web page, pack downloads if needed |
 | Pictures | Autosave, My Pictures, several versions of a sheet, trash, replay | Favorites, replay saved as a video |
 | Getting art out | Save to the tablet’s photos | Print, send to a home computer, backup and restore |
-| Parent area | PIN, hide packs, restore from trash | Add and clean up sheets, approve sheets a child asks for |
+| Parent area | PIN, hide packs, restore from trash or delete for good, storage | Add and clean up sheets, approve sheets a child asks for |
 
 Not planned for any release: social sharing, AI image generation and general photo editing.
 
@@ -64,7 +64,7 @@ V1 has six screens, and a child should reach a sheet they can color in two taps 
 | Coloring | The sheet, a tool tray and a color tray | The trays sit at the side in landscape and at the bottom in portrait, and one tap hides them. Hiding or showing them never paints |
 | My Pictures | Every picture, newest first, or all pictures of one sheet | Each picture offers Color, Play, Save to Photos and Trash |
 | Replay | The picture redrawing itself | Plays full screen, then offers Play Again and Done |
-| Parent area | Hide packs, trash, storage used | Opens with a two-second hold on the gear, then a 4-digit PIN set on first use |
+| Parent area | Hide packs, trash, storage used, pictures whose pack is missing, and the tablet test until the trial is over | Opens with a two-second hold on the gear, then a 4-digit PIN set on first use. Closes when the app goes to the background |
 
 Rules for every screen:
 
@@ -124,12 +124,12 @@ In v1, all the slow or fiddly work happens on the computer, so a tablet only eve
 
 1. On the computer, put images or PDF files in the sheet folder, with one subfolder per pack.
 2. The pack tool cleans the lines, closes gaps and finds sections.
-3. The review page tints every section. Fix any problem sheet and run the tool again.
+3. The review page tints every section. Fix any problem sheet and run the tool again. A sheet that a person likes is approved, and the approval holds the SHA-256 of exactly what was on the page.
 4. The finished packs go inside the app build, and Amazon delivers the update.
 5. The update adds the new packs and keeps every saved picture. Every pack works offline.
 6. The coloring screen uses each page's saved sections for fill and stay-inside.
 
-The pack tool has two commands. `packtool review` builds the review page, and `packtool build` writes finished packs into the app project. Each pack is one folder:
+The pack tool has four commands. `packtool review` builds the review page, `packtool approve` remembers what a person approved, `packtool build` makes packs of the approved sheets, and `packtool check` looks inside a finished app before it is released. `docs/sheets.md` explains them. Sheets, finished packs, and notes on sources and rights are private and never go into the public repo. Each pack is one folder:
 
 - `pack.json` describes the pack and its pages.
 - `lines.png` holds one page’s lines, with line darkness stored as gray.
@@ -140,17 +140,14 @@ The pack tool has two commands. `packtool review` builds the review page, and `p
 {
   "format": 1,
   "id": "ocean-friends",
-  "version": 2,
   "title": "Ocean Friends",
-  "difficulty": "easy",
   "pages": [
     {
       "id": "ocean-friends/turtle-1",
       "title": "Sea Turtle",
       "width": 1583,
       "height": 2048,
-      "sections": 64,
-      "source": "https://example.com/turtle"
+      "sections": 64
     }
   ]
 }
@@ -159,7 +156,10 @@ The pack tool has two commands. `packtool review` builds the review page, and `p
 Rules that protect finished work:
 
 - A page ID never changes meaning. If the art changes, the page gets a new ID.
-- Removing a pack hides its sheets but keeps every page that a picture uses.
+- A finished page is never made again. The tool refuses to replace it.
+- A pack is never removed. `"retired": true` in `pack.json` takes it away from children, like hiding it in the parent area. Its pages stay in the app, so its pictures can still be opened, colored, replayed, saved to photos and restored. Only Start New is gone.
+- If a pack is missing after all, its pictures stay untouched, and the parent area names the pack.
+- Every release is compared with a list of all page files in the last one. A missing or changed file stops it.
 - An app update never touches saved pictures.
 - Every build gets a higher version number, because Amazon [does not deliver an update without one](https://developer.amazon.com/docs/app-submission/understanding-submission).
 
@@ -207,9 +207,23 @@ Every picture is one folder in the app's private storage. A sheet can have any n
 
 **Replay**
 
-- Every replay lasts 10 to 30 seconds, however long the picture took.
-- Pauses and undone steps are skipped.
-- Replay ends on the saved paint, so a later brush change cannot alter finished art.
+- Every replay lasts 3 to 30 seconds. A few taps are over quickly, and long work is sped up.
+- Pauses and undone steps are skipped. The brushes still get the times that the child's finger took, because the paintbrush width depends on them.
+- The picture is read at one moment, on the saving thread: which actions count, the paint that the log starts from, and the finished picture, which may still be only in memory. Replaying then needs neither the saving thread nor a saver, and changes no file.
+- A replay ends on the finished picture, so a later brush change cannot alter finished art. If a part of the way is missing, or the tablet is too slow to show it all in 30 seconds, it goes straight to the finished picture.
+- It stops at once when the child leaves or the app goes to the background.
+
+**Save to Photos**
+
+- A photo is the whole page at full size, as the coloring screen shows it, in an album named after the app. It is read like a replay, so it has the newest strokes even if storage fails.
+- Children don't need the PIN. Android 9 asks for permission the first time.
+- Either the whole photo arrives or nothing does, and the picture itself is never touched.
+- If the tablet test shows that a child's profile can't save photos, a switch in the parent area takes the button away on that tablet.
+
+**Deleting for good**
+
+- Only the parent area can do it, on the saving thread. Right before, it checks again that the picture is still in the trash and that nothing is still being saved in it.
+- Empty Trash skips a picture that is still being saved, and doesn't come back for it later.
 
 ## Technical approach
 
@@ -258,8 +272,8 @@ The two riskiest parts, child profile limits and section finding, come first. Ea
 | 4. Saving | Action log, autosave, recovery | The app is force-stopped 20 times, and everything that had reached storage is still there. Finished actions normally reach storage within one to two seconds. Losing a little newer work is acceptable |
 | 5. Screens | Home, Pack, My Pictures, trash, squad characters and app icon | A child finds and reopens yesterday’s picture without help |
 | 6. Packs | Built-in packs, hiding packs, PIN and parent area | An app update adds a pack and leaves every saved picture intact |
-| 7. Replay | Replay screen, Save to Photos | A long picture and a short one both replay in 10 to 30 seconds |
-| 8. Real art and family trial | Load the real sheets, then a week of normal use, then fixes | At least 13 of 15 real sheets work, and the five biggest problems the kids hit are fixed |
+| 7. Replay | Replay screen, Save to Photos | A long picture and a short one both replay in 3 to 30 seconds |
+| 8. Real art and family trial | Load the real sheets, then a week of normal use, then fixes | At least 13 of the first 15 real sheets work, also counting those that were replaced. Up to five of the biggest problems the kids hit are fixed, and every one that loses pictures or stops the app |
 
 **Working in Claude Code**
 

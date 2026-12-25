@@ -43,8 +43,18 @@ Follow [device-check.md](device-check.md) on both tablets.
 ## Later uploads
 
 1. Raise `versionCode` and `versionName`, and commit. Build only from a clean commit: `git status` shows no changes.
-2. Run `./gradlew assembleRelease` and add a row to the upload log.
-3. Use **Add upcoming version** on the same test.
+2. Put the private packs in place (`docs/sheets.md`) and run `./gradlew assembleRelease`.
+3. Check what is really inside the app, against the list of the last version that went to a tablet:
+
+   ```
+   ./gradlew -q :packtool:run --args="check app/build/outputs/apk/release/app-release.apk last.sha256 private-packs/packs new.sha256"
+   ```
+
+   It stops if a page of the last version is missing or different, or if a finished page didn't make it in. Keep `new.sha256` with the private files. It becomes the last list once this version is on a tablet.
+4. Add a row to the upload log.
+5. Use **Add upcoming version** on the same test.
+
+If a parent forgot the PIN, raise `RESETS` in `Settings.kt` by one for the next build. That version forgets the PIN once and changes nothing else. Never clear the app's data, because that deletes every picture.
 
 Never uninstall the app once it holds real pictures.
 

@@ -176,7 +176,9 @@ Every picture is one folder in the app's private storage. A sheet can have any n
 - `actions-<baseline>.log` holds every stroke, fill, erase, undo, redo and change of the lines-on-top setting, with the brush version, all positions and their timing. It only grows. The baseline is 0 for a log that starts from a blank page. A log that starts from saved paint names that paint.
 - `paint-<number>.bin` holds the exact paint, without the lines, after the action with that number. The app keeps the newest two, and the one that the current log starts from. Older paint is deleted, even if an old log started from it.
 - Both files start with what the picture is: sheet ID and version, page size, checksum of the sections, creation date and the lines-on-top setting. There is no separate file for this that could be lost or disagree. The date a picture was last colored is the date of its newest file.
-- `preview-<revision>.webp` is a small picture for the galleries. The revision changes with every saved action, so an outdated preview is noticed and made again from the paint. That happens on its own thread and never holds up the action log.
+- `preview-<revision>.webp` is a small picture for the galleries. The revision changes with every saved action, so an outdated preview is noticed and made again from the paint. That happens on its own thread and never holds up the action log. Strokes that only the log has show up in it after the next saved paint. Repeating them for a small picture would be too slow.
+- Pictures are sorted by the time of their files. Android 9 counts that in whole seconds, so of two pictures colored in the same second, the one started later comes first. This can be wrong until the next stroke, and isn't worth a change to the files.
+- A picture has one saver at a time, also if it is opened, cancelled and opened again. The saver lets go only when the last action is safe. A new picture that storage refuses stays in the galleries from memory.
 - A picture in the trash is its whole folder, moved to `pictures-trash` in one step. Anything still waiting to be saved goes with it.
 
 **Saving**

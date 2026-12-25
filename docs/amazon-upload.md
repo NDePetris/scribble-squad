@@ -7,7 +7,7 @@ Button names come from Amazon's help pages as of December 2026 and may differ sl
 - `app-release.apk`, the signed app
 - `icon-512.png`, for the app icon field
 
-The icon is in the Scribble Squad project's files, in the `step-0` folder. The newest app is in `step-4`, named `scribble-squad-0.0.7.apk`.
+The newest app and icon are in the Scribble Squad project's files, in the `step-5` folder, named `scribble-squad-0.0.10.apk` and `squad-icon-512.png`.
 
 Don't also copy the APK onto a tablet by hand. Amazon re-signs the app, so a hand-installed copy and an Amazon copy can't update each other.
 

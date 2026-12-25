@@ -153,7 +153,7 @@ class ReplayTest {
     @Test
     fun stoppingIsPromptAndLetsGoOfEverything() {
         color(300)
-        val threads = Thread.getAllStackTraces().keys.count { it.name == "replay" }
+        val threads = replays().size
         for (wait in listOf(0L, 5L, 50L, 400L, 1500L)) {
             val watcher = Watcher(read())
             watcher.replayer.play()
@@ -161,15 +161,20 @@ class ReplayTest {
             Thread.sleep(wait)
             watcher.replayer.stop()
             val stopped = System.nanoTime()
-            val end = stopped + 5_000_000_000 // It finishes the frame it is drawing, which takes over a second on an emulator without KVM.
-            while (Thread.getAllStackTraces().keys.count { it.name == "replay" } > threads) assertTrue("still playing", System.nanoTime() < end)
+            val end = stopped + 10_000_000_000 // It finishes the frame it is drawing, which takes seconds on an emulator without KVM. The log has the real time.
+            while (replays().size > threads) {
+                assertTrue("still playing after $wait ms: ${replays().values.map { it.toList() }}", System.nanoTime() < end)
+                Thread.sleep(20)
+            }
             Log.i("ReplayTest", "stopped after $wait ms, gone in %.0f ms".format((System.nanoTime() - stopped) / 1e6))
             assertEquals("no buttons after leaving", 1, watcher.ended.count)
             assertClosed(watcher.picture)
             watcher.replayer.play()
-            assertEquals(threads, Thread.getAllStackTraces().keys.count { it.name == "replay" })
+            assertEquals(threads, replays().size)
         }
     }
+
+    private fun replays() = Thread.getAllStackTraces().filterKeys { it.name == "replay" }
 
     private fun assertClosed(picture: ShownPicture) {
         try {

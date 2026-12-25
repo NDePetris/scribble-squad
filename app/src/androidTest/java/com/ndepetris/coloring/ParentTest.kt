@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.widget.GridView
 import android.widget.Switch
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ndepetris.coloring.core.Sheet
@@ -163,18 +164,19 @@ class ParentTest {
         app.onScreen { app.main.goHome() }
         enterArea()
         app.tap("Open Trash")
-        app.waitFor("the pictures") { app.find("Castle Hill") }
-        fun button(sheet: String, label: String) = app.onScreen {
-            val card = checkNotNull(app.find(sheet)) as android.view.ViewGroup
-            checkNotNull(app.find(label, card)).performClick()
+        fun button(sheet: String, label: String) {
+            val card = app.look(sheet)
+            app.onScreen { checkNotNull(app.find(label, card)).performClick() }
         }
+        fun waitForTrash(size: Int) = app.waitFor("$size pictures in the trash") { app.all<GridView>().firstOrNull { it.count == size } }
+        waitForTrash(3)
         button("Castle Hill", "Restore")
-        app.waitFor("one less") { if (app.find("Castle Hill") == null) true else null }
+        waitForTrash(2)
         assertEquals(listOf("generated/castle"), onStore { pictures() }.map { it.info.sheet.id })
         button("Rocket Trip", "Delete")
         assertEquals("not before the parent has confirmed", 2, onStore { trashed() }.size)
         confirm()
-        app.waitFor("one less") { if (app.find("Rocket Trip") == null) true else null }
+        waitForTrash(1)
         assertEquals(listOf("generated/robot"), onStore { trashed() }.map { it.info.sheet.id })
         app.tap("Empty Trash")
         confirm()

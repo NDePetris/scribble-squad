@@ -52,9 +52,11 @@ class AppDriver {
 
     /** Looks further down the cards if it isn't on the screen, as small screens show only a few. */
     fun tap(name: String) {
-        waitFor(name) { find(name)?.takeIf { it.isLaidOut } ?: null.also { scroll() } }
+        look(name)
         onScreen { checkNotNull(find(name)).performClick() }
     }
+
+    fun look(name: String): View = waitFor(name) { find(name)?.takeIf { it.isLaidOut } ?: null.also { scroll() } }
 
     fun waitForColoring(): ColoringScreen = waitFor("coloring") { (main.screen as? ColoringScreen)?.takeIf { it.page.width > 0 } }
 
@@ -66,11 +68,13 @@ class AppDriver {
         }
     }
 
-    private fun scroll() = all(main.window.decorView).filterIsInstance<GridView>().filter { it.isShown && it.count > 0 }.forEach {
+    inline fun <reified T : View> all() = all(main.window.decorView).filterIsInstance<T>()
+
+    private fun scroll() = all<GridView>().filter { it.isShown && it.count > 0 }.forEach {
         it.setSelection((it.lastVisiblePosition + 1) % it.count)
     }
 
-    private fun all(view: View): Sequence<View> = sequence {
+    fun all(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(all(view.getChildAt(i)))
     }

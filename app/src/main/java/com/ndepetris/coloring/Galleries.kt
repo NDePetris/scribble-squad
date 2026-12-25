@@ -63,7 +63,7 @@ class PackScreen(main: MainActivity, private val pack: Pack) : Screen(main) {
             addView(main.words(page.title, 16f).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(8), 0, dp(4)) }, MATCH, WRAP)
             val buttons = main.row(
                 small("Start New", SUN) { main.open(page) { startNew(it) } },
-                small("See All ${mine.size}", PAPER) { main.show(PicturesScreen(main, page)) },
+                small("Gallery", PAPER) { main.show(PicturesScreen(main, page)) },
             )
             if (mine.isEmpty()) buttons.visibility = View.INVISIBLE // Keeps all cards the same height.
             addView(buttons, MATCH, WRAP)

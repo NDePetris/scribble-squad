@@ -59,8 +59,8 @@ V1 has six screens, and a child should reach a sheet they can color in two taps 
 
 | Screen | What it shows | How it behaves |
 | --- | --- | --- |
-| Home | The picture colored last, large, with Keep Coloring and My Pictures beside it. Then other recent pictures and a shelf of packs | The app opens here. Works offline from the first launch, because every pack ships inside the app |
-| Pack | A grid of sheets, with started ones showing the picture colored last | Tapping a started sheet opens its latest picture. Two buttons on its card offer Start New and See All. Start New keeps the old picture and opens a blank one |
+| Home | The picture colored last, large, with Keep Coloring and My Pictures beside it. Then a shelf of packs, and other recent pictures under Saved pictures | The app opens here. Works offline from the first launch, because every pack ships inside the app |
+| Pack | A grid of sheets, with started ones showing the picture colored last | Tapping a started sheet opens its latest picture. Two buttons on its card offer Start New and Gallery, which shows all pictures of that sheet. Start New keeps the old picture and opens a blank one |
 | Coloring | The sheet, a tool tray and a color tray | The trays sit at the side in landscape and at the bottom in portrait, and one tap hides them. Hiding or showing them never paints |
 | My Pictures | Every picture, newest first, or all pictures of one sheet | Each picture offers Color, Play, Save to Photos and Trash |
 | Replay | The picture redrawing itself | Plays full screen, then offers Play Again and Done |

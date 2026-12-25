@@ -12,7 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.ndepetris.coloring.core.PictureStore
 
-/** The picture colored last, then other recent ones, then the packs. */
+/** The picture colored last, then the packs, then other recent pictures. */
 class HomeScreen(main: MainActivity) : Screen(main) {
     private val content = LinearLayout(main).apply {
         orientation = LinearLayout.VERTICAL
@@ -33,11 +33,11 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         addView(header())
         val latest = pictures.firstOrNull()
         if (latest == null) addView(welcome()) else addView(keepColoring(latest))
+        if (latest == null || !isWide) addView(packs())
         if (pictures.size > 1) {
-            addTitle("Other pictures")
+            addTitle("Saved pictures")
             addView(shelf(pictures.drop(1).take(MOST_RECENT).map(::pictureCard)))
         }
-        if (latest == null || !isWide) addView(packs())
     }
 
     private val isWide get() = main.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE

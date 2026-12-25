@@ -19,18 +19,23 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         setPadding(dp(18), dp(8), dp(18), dp(24))
     }
     override val view = ScrollView(main).apply { addView(content) }
+    private val header = header() // Stays, so that holding the gear works while the rest is built anew.
     private var pictures = emptyList<PictureStore.Entry>()
+    private var shownPacks: List<Pack>? = null
 
-    override fun refresh() = main.load({ main.store.pictures() }) { found ->
-        pictures = found.filter { it.info.sheet.id in main.pages }
-        build()
+    override fun refresh() {
+        if (shownPacks != null && shownPacks != main.visiblePacks) build() // A parent just hid a pack, so it goes at once.
+        main.load({ main.store.pictures() }) { found ->
+            pictures = found.filter { it.info.sheet.id in main.pages }
+            build()
+        }
     }
 
     override fun turn() = build()
 
     private fun build() = content.run {
-        removeAllViews()
-        addView(header())
+        if (childCount == 0) addView(header) else removeViews(1, childCount - 1)
+        shownPacks = main.visiblePacks
         val latest = pictures.firstOrNull()
         if (latest == null) addView(welcome()) else addView(keepColoring(latest))
         if (latest == null || !isWide) addView(packs())

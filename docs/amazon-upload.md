@@ -79,6 +79,7 @@ sha256sum app-release.apk
 | 8 | 0.0.8 | `7687b81` | `816bb1d27a30f81420fbcde2a0c70756698a16394e5c4ecfb8cffd30fe81d493` | Built for a try of saving on the Pixel 9 Pro. Not installed yet |
 | 9 | 0.0.9 | `afa9795` | `881c31f69a90f1c67504dbaeae9bb07d93af454bb83fbbdd175e6135ec484909` | Home and My Pictures, for trying with a child. Replaced by build 10 after a review |
 | 10 | 0.0.10 | `f19c31c` | `bf741ffc316dec4178268d530c60e1f4775440d551568e17fc5799f1c75d4333` | Review fixes, the watercolor squad and the new icon. Not installed yet |
+| 11 | 0.0.11 | `b19258f` | `b110740b0c120d1f3d0a65de29b8b6fb7e86b4b6cf607fc7b1f5d14fe3695ef5` | Private packs, the parent area, replay and Save to Photos. Updating from build 10 on an emulator left every saved picture file unchanged. Not installed on a tablet yet |
 
 ## Signing key
 

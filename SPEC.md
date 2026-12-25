@@ -59,9 +59,9 @@ V1 has six screens, and a child should reach a sheet they can color in two taps 
 
 | Screen | What it shows | How it behaves |
 | --- | --- | --- |
-| Home | A Keep Coloring row of recent pictures, then a shelf of packs | Works offline from the first launch, because every pack ships inside the app |
-| Pack | A grid of sheets, with started ones showing the picture colored last | Tapping a started sheet offers Keep Going or Start New; Start New keeps the old picture and opens a blank one |
-| Coloring | The sheet, a tool tray and a color tray | The trays sit at the side in landscape and at the bottom in portrait, and one tap hides them |
+| Home | The picture colored last, large, with Keep Coloring and My Pictures beside it. Then other recent pictures and a shelf of packs | The app opens here. Works offline from the first launch, because every pack ships inside the app |
+| Pack | A grid of sheets, with started ones showing the picture colored last | Tapping a started sheet opens its latest picture. Two buttons on its card offer Start New and See All. Start New keeps the old picture and opens a blank one |
+| Coloring | The sheet, a tool tray and a color tray | The trays sit at the side in landscape and at the bottom in portrait, and one tap hides them. Hiding or showing them never paints |
 | My Pictures | Every picture, newest first, or all pictures of one sheet | Each picture offers Color, Play, Save to Photos and Trash |
 | Replay | The picture redrawing itself | Plays full screen, then offers Play Again and Done |
 | Parent area | Hide packs, trash, storage used | Opens with a two-second hold on the gear, then a 4-digit PIN set on first use |
@@ -70,7 +70,8 @@ Rules for every screen:
 
 - Buttons are at least 48 dp, and coloring tools are 56 dp.
 - Icons carry a one-word label.
-- Children can move pictures to the trash, but only the parent area can empty it.
+- Children can move pictures to the trash, and undo that for about eight seconds. After that, only the parent area can bring a picture back or empty the trash.
+- A feature that doesn’t work yet has no button.
 - Leaving a picture never asks about saving, because saving is automatic.
 
 ## Coloring tools
@@ -133,7 +134,7 @@ The pack tool has two commands. `packtool review` builds the review page, and `p
 - `pack.json` describes the pack and its pages.
 - `lines.png` holds one page’s lines, with line darkness stored as gray.
 - `sections.bin` holds one 16-bit section number per pixel. It is not an image, because Android image loading can change exact values.
-- `thumb.webp` is the picture shown in the grid.
+- `thumb.png` is the blank sheet at a quarter of its size, for the grid.
 
 ```json
 {
@@ -175,12 +176,16 @@ Every picture is one folder in the app's private storage. A sheet can have any n
 - `actions-<baseline>.log` holds every stroke, fill, erase, undo, redo and change of the lines-on-top setting, with the brush version, all positions and their timing. It only grows. The baseline is 0 for a log that starts from a blank page. A log that starts from saved paint names that paint.
 - `paint-<number>.bin` holds the exact paint, without the lines, after the action with that number. The app keeps the newest two, and the one that the current log starts from. Older paint is deleted, even if an old log started from it.
 - Both files start with what the picture is: sheet ID and version, page size, checksum of the sections, creation date and the lines-on-top setting. There is no separate file for this that could be lost or disagree. The date a picture was last colored is the date of its newest file.
-- `thumb.webp`, for My Pictures, arrives with that screen. It can always be made again from the paint.
+- `preview-<revision>.webp` is a small picture for the galleries. The revision changes with every saved action, so an outdated preview is noticed and made again from the paint. That happens on its own thread and never holds up the action log. Strokes that only the log has show up in it after the next saved paint. Repeating them for a small picture would be too slow.
+- Pictures are sorted by the time of their files. Android 9 counts that in whole seconds, so of two pictures colored in the same second, the one started later comes first. This can be wrong until the next stroke, and isn't worth a change to the files.
+- A picture has one saver at a time, also if it is opened, cancelled and opened again. The saver lets go only when the last action is safe. A new picture that storage refuses stays in the galleries from memory.
+- A picture in the trash is its whole folder, moved to `pictures-trash` in one step. Anything still waiting to be saved goes with it.
 
 **Saving**
 
 - One background thread does all writing. Finished actions are written first, and should be on the storage chip within one to two seconds. The drawing thread never waits.
-- The paint is saved five seconds after the last action, after 30 actions without a pause, and when the app goes to the background.
+- The paint is saved five seconds after the last action, after 30 actions without a pause, when the child leaves the picture, and when the app goes to the background.
+- A picture that is still being saved when the child leaves it keeps trying by itself. Opening it again goes on from memory if storage still fails, so two savers never share one picture.
 - Paint and new logs are written to a temporary file with checksums, then swapped in, so a crash can't leave half a file. Older paint is deleted only after that.
 - A crash can lose the stroke in progress and the last second or two.
 - If storage fails, coloring goes on and the app tries again quietly. If more than 8 MB of actions wait, the app keeps the picture and gives up part of the replay: the next saved paint that has every finished action starts a new log. Paint that is behind never does, because the old log may hold newer actions. More coloring can't put off that paint. A child sees a message only after a minute of failures.

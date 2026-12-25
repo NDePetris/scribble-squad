@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "generated",
+  "version": 1,
+  "title": "First Sheets",
+  "difficulty": "easy",
+  "pages": [
+    {
+      "id": "generated/under-the-sea",
+      "title": "Under the Sea",
+      "width": 1517,
+      "height": 2048,
+      "sections": 22,
+      "source": "Generated placeholder"
+    },
+    {
+      "id": "generated/castle",
+      "title": "Castle Hill",
+      "width": 1517,
+      "height": 2048,
+      "sections": 31,
+      "source": "Generated placeholder"
+    },
+    {
+      "id": "generated/robot",
+      "title": "Friendly Robot",
+      "width": 1517,
+      "height": 2048,
+      "sections": 46,
+      "source": "Generated placeholder"
+    },
+    {
+      "id": "generated/butterfly",
+      "title": "Butterfly Garden",
+      "width": 1516,
+      "height": 2048,
+      "sections": 46,
+      "source": "Generated placeholder"
+    },
+    {
+      "id": "generated/balloon",
+      "title": "Up in the Air",
+      "width": 1517,
+      "height": 2048,
+      "sections": 29,
+      "source": "Generated placeholder"
+    },
+    {
+      "id": "generated/rocket-trip",
+      "title": "Rocket Trip",
+      "width": 1517,
+      "height": 2048,
+      "sections": 25,
+      "source": "Generated placeholder"
+    }
+  ]
+}

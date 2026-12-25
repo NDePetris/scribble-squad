@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
  * gap. Actions are then no longer kept one by one. Instead, the next paint that gets saved starts a new log.
  */
 class PictureSaver internal constructor(
-    private val files: PictureFiles,
+    internal val files: PictureFiles,
     private var info: PictureInfo,
     start: Start,
     private val disk: Disk,
@@ -40,9 +40,21 @@ class PictureSaver internal constructor(
     private var timeline = Timeline(start.active)
     private var hasGap = start.hasGap
     private var newPaint: SavedPaint? = null
+
+    /** The paint when the child left, if older paint was still being saved. */
+    private var lastPaint: SavedPaint? = null
     private var paintNumber = if (start.hasGap) -1 else start.paint
     private var retry = false
     private var closed = false
+
+    /**
+     * How many have this picture open. Usually one, and none once the child has left. If an opening is cancelled and
+     * the picture is opened again at once, the second may come before the first has let go.
+     */
+    private var users = 1
+
+    /** Nothing was done yet if this is still the last action. */
+    private val opened = start.last
 
     /** The number of the last finished action. */
     @get:Synchronized
@@ -66,6 +78,12 @@ class PictureSaver internal constructor(
     private var failures = 0
     private var failingSince = 0L
 
+    /** Runs on the writing thread, once the child has left and everything is safe. */
+    internal var onClosed: () -> Unit = {}
+
+    /** For a test, which lets the child act right between the last write and the decision to close. */
+    internal var beforeClosing: () -> Unit = {}
+
     /** Runs on the writing thread. True once the artwork is really at risk, and false when it is safe again. */
     @Volatile var onTrouble: (Boolean) -> Unit = {}
     internal var firstRetryMs = 1_000L
@@ -74,7 +92,7 @@ class PictureSaver internal constructor(
 
     /** Whether the paint has changed since it was last handed over. */
     val isPaintBehind @Synchronized get() = completed != paintNumber
-    val isSavingPaint @Synchronized get() = newPaint != null
+    val isSavingPaint @Synchronized get() = newPaint != null || lastPaint != null
 
     /** Actions since the paint was last handed over. Opening the picture would have to repeat them. */
     val actionsSincePaint @Synchronized get() = completed - maxOf(paintNumber, 0)
@@ -121,19 +139,53 @@ class PictureSaver internal constructor(
         if (!retry) thread.execute(::work)
     }
 
-    /** Writes what is waiting, once more, and lets go of the files. */
-    fun close() {
-        thread.execute {
-            work()
-            synchronized(this) { closed = true }
-            closeLog()
+    /**
+     * The child leaves the picture. Call it once for each time it was opened. [tiles] is a copy of all paint, needed only if [isPaintBehind]. Whatever isn't safe
+     * yet is still tried until it is, and only then are the files let go.
+     */
+    @Synchronized
+    fun close(tiles: List<PaintTile>? = null) {
+        if (users == 0) return
+        users--
+        if (tiles != null && isPaintBehind && completed > 0) {
+            val paint = SavedPaint(completed, info, tiles)
+            lastPaint = if (newPaint == null) null else paint
+            if (newPaint == null) newPaint = paint
+            paintNumber = completed
         }
+        thread.execute(::work)
     }
 
-    private fun work() {
+    /** The picture is opened again before this saver has let it go. */
+    @Synchronized
+    internal fun openAgain() {
+        users++
+    }
+
+    /** True if the files have everything. */
+    internal val isSafe @Synchronized get() = newPaint == null && lastPaint == null && (durable >= completed || completed == opened)
+
+    /** The whole picture as it is now, if it is still waiting to be saved. */
+    @Synchronized
+    internal fun unsavedPaint(): SavedPaint? = (lastPaint ?: newPaint)?.takeIf { it.number == completed }?.let { SavedPaint(it.number, info, it.tiles) }
+
+    /** What there is to say about a picture that isn't on the storage chip at all. Null if nothing was painted. */
+    @Synchronized
+    internal fun unsavedInfo(): PictureInfo? = info.takeIf { completed > 0 }
+
+    /** Saves whatever is waiting. */
+    internal fun work() {
         if (synchronized(this) { closed }) return
         val logged = attempt(::writeLog)
-        val painted = attempt(::writePaint)
+        var painted = attempt(::writePaint)
+        if (painted && takeLastPaint()) painted = attempt(::writePaint)
+        if (painted) beforeClosing()
+        if (letGo()) {
+            closeLog()
+            if (failures > 0) onTrouble(false)
+            onClosed()
+            return
+        }
         if (logged && painted) {
             if (failures > 0) onTrouble(false)
             failures = 0
@@ -150,6 +202,24 @@ class PictureSaver internal constructor(
             synchronized(this) { retry = false }
             work()
         }, minOf(firstRetryMs shl minOf(failures - 1, 5), 30_000L), TimeUnit.MILLISECONDS)
+    }
+
+    @Synchronized
+    private fun takeLastPaint(): Boolean {
+        if (newPaint != null || lastPaint == null) return false
+        newPaint = lastPaint
+        lastPaint = null
+        return true
+    }
+
+    /**
+     * Looks at what is safe at this very moment, because the child may have gone on since the last write. If the saved
+     * paint has every action, a log that can't be written doesn't matter anymore.
+     */
+    @Synchronized
+    private fun letGo(): Boolean {
+        if (users == 0 && isSafe) closed = true
+        return closed
     }
 
     private fun attempt(write: () -> Unit): Boolean = try {

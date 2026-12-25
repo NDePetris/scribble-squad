@@ -1,0 +1,130 @@
+package com.ndepetris.coloring
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScreensTest {
+    private val app = AppDriver()
+
+    @After
+    fun finish() = app.finish()
+
+    private fun pictures() = app.onSavingThread { app.main.store.pictures() }
+
+    /** Fills the middle of the page, which makes a picture out of a blank sheet. */
+    private fun colorIn(sheet: String) {
+        app.tap(sheet)
+        val page = app.waitForColoring().page
+        app.tap("Fill")
+        app.tapPage(page)
+        assertTrue(app.onScreen { page.canUndo })
+    }
+
+    @Test
+    fun startedSheetsGoOnAndStartNewKeepsTheOldPicture() {
+        app.tap("First Sheets")
+        colorIn("Castle Hill")
+        app.onScreen { app.main.back() }
+        val first = pictures().single()
+
+        app.tap("Castle Hill")
+        assertEquals(1, app.waitForColoring().let { app.onScreen { it.page.saver!!.completed } })
+        app.onScreen { app.main.back() }
+
+        app.tap("Start New")
+        val blank = app.waitForColoring().page
+        assertEquals(0, app.onScreen { blank.saver!!.completed })
+        app.tapPage(blank, y = 0.3f)
+        app.onScreen { app.main.back() }
+        app.tap("See All 2")
+        app.waitFor("both pictures") { app.find("Castle Hill, Today") }
+        val both = pictures()
+        assertEquals(2, both.size)
+        assertNotEquals(first.id, both.first().id)
+        assertEquals(first.revision, both.last().revision)
+
+        app.onScreen { app.main.goHome() }
+        app.tap("Keep Coloring")
+        app.waitForColoring()
+        app.tap("Home")
+        app.waitFor("Home") { app.find("Other pictures") }
+        assertEquals("opening a picture and leaving changes nothing", both.map { it.revision }, pictures().map { it.revision })
+    }
+
+    @Test
+    fun undoBringsAPictureBackFromTheTrash() {
+        app.tap("First Sheets")
+        colorIn("Friendly Robot")
+        app.tap("Home") // At once, while the picture is still being saved.
+        app.tap("My Pictures")
+        val before = app.waitFor("the picture") { app.find("Move Friendly Robot to trash") }.let { pictures().single().revision }
+        app.tap("Move Friendly Robot to trash")
+        app.waitFor("an empty gallery") { app.find("No pictures here yet.") }
+        app.waitFor("the message") { app.find("Picture moved to trash") }
+        assertEquals(0, pictures().size)
+        app.tap("Undo")
+        app.waitFor("the picture again") { app.find("Friendly Robot, Today") }
+        assertEquals(before, pictures().single().revision)
+        assertNull(app.onScreen { app.find("Undo") })
+
+        app.tap("Move Friendly Robot to trash")
+        val shown = app.waitFor("the message") { app.find("Undo") }.let { System.nanoTime() }
+        while (app.onScreen { app.find("Undo") } != null) Thread.sleep(50)
+        val seconds = (System.nanoTime() - shown) / 1e9
+        assertTrue("$seconds seconds to undo", seconds in 7.0..10.0)
+        assertEquals(0, pictures().size)
+    }
+
+    @Test
+    fun hidingTheTrayNeverPaints() {
+        app.tap("First Sheets")
+        app.tap("Under the Sea")
+        val screen = app.waitForColoring()
+        for (button in listOf("Hide", "Show tools")) {
+            app.tap(button)
+            app.tapPage(screen.page, y = 0.95f) // The second tap of a double tap.
+            app.tapPage(screen.page, y = 0.95f)
+            assertFalse("after $button", app.onScreen { screen.page.canUndo })
+            Thread.sleep(600)
+        }
+        app.tapPage(screen.page)
+        assertTrue("then painting works again", app.onScreen { screen.page.canUndo })
+    }
+
+    @Test
+    fun openingOnePictureRightAfterAnotherKeepsThemApart() {
+        app.tap("First Sheets")
+        colorIn("Castle Hill")
+        app.onScreen { app.main.back() }
+        colorIn("Rocket Trip")
+        // Back before the next picture has loaded, twice.
+        app.onScreen { app.main.back() }
+        app.onScreen { app.main.open(app.main.pages.getValue("generated/castle")) { openLatest(it) }; app.main.back() }
+        app.onScreen { app.main.open(app.main.pages.getValue("generated/robot")) { startNew(it) }; app.main.back() }
+        app.tap("Castle Hill")
+        val castle = app.waitForColoring()
+        assertEquals(1, app.onScreen { castle.page.saver!!.completed })
+        assertEquals(setOf("generated/castle", "generated/rocket-trip"), pictures().map { it.info.sheet.id }.toSet())
+    }
+
+    /** More actions must not put off paint that is urgent. */
+    @Test
+    fun aChildWhoNeverPausesStillGetsThePaintSaved() {
+        app.tap("First Sheets")
+        colorIn("Under the Sea")
+        val page = app.waitForColoring().page
+        // Less than 100 ms apart, which is how long urgent paint waits.
+        var most = 0
+        repeat(200) {
+            app.onScreen { if (page.canRedo) page.redo() else page.undo() }
+            most = maxOf(most, page.saver!!.actionsSincePaint)
+            Thread.sleep(20)
+        }
+        assertTrue("$most actions went by without saving the paint", most < 100)
+    }
+}

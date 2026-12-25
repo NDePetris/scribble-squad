@@ -78,6 +78,10 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     private var fillAt: Pair<Float, Float>? = null
     private var touchTime = 0L
 
+    /** Until the next finger lands, touches do nothing. */
+    private var isTouchOver = false
+    private var quietUntil = 0L
+
     /** True when a stroke has changed since the last frame. */
     private var strokeChanged = false
 
@@ -108,6 +112,8 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val i = event.actionIndex
         touchTime = event.eventTime
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) isTouchOver = event.eventTime < quietUntil
+        if (isTouchOver) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
                 touch.down(event.getPointerId(i), event.getX(i), event.getY(i), event.eventTime, isPalm(event, i))
@@ -129,6 +135,13 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             MotionEvent.ACTION_CANCEL -> touch.cancel()
         }
         return true
+    }
+
+    /** Keeps what is being drawn, and ignores fingers that are down or land in the next [quietMs]. */
+    fun endTouch(quietMs: Long) {
+        touch.finish()
+        isTouchOver = true
+        quietUntil = SystemClock.uptimeMillis() + quietMs
     }
 
     private fun isPalm(event: MotionEvent, pointer: Int): Boolean {

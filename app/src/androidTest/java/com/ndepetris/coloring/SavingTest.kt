@@ -23,7 +23,7 @@ import org.junit.Test
 class SavingTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val arguments = InstrumentationRegistry.getArguments()
-    private val sections = context.assets.open("sections.bin").buffered().use { SectionMap.read(it, WIDTH, HEIGHT) }
+    private val sections = context.assets.open("packs/generated/under-the-sea/sections.bin").buffered().use { SectionMap.read(it, WIDTH, HEIGHT) }
     private val sheet = Sheet("test/fish", 1, WIDTH, HEIGHT, sections.checksum)
     private val folder = File(context.filesDir, "saving-test")
     private val thread = ScheduledThreadPoolExecutor(1)
@@ -165,7 +165,7 @@ class SavingTest {
         folder.deleteRecursively()
         val child = Child(100 + round!!.toLong(), onThread { store.openLatest(sheet) })
         val saver = child.picture!!.saver
-        Log.i(TAG, "started")
+        Log.i(TAG, "round $round: started")
         while (true) {
             child.act()
             if (child.count % 6 == 0) child.savePaint()

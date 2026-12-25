@@ -2,7 +2,7 @@
 
 Run this **inside the child's profile** on each tablet, connected to Wi-Fi. First put any picture on the child's profile that this app didn't make, such as a photo from the Camera app or a screenshot (press power and volume down). The file picker check uses it.
 
-The app opens on a coloring sheet. Tap **Tablet check** for the checks in the first table.
+The app opens on Home. Tap the small **Test** button at the top, then **Tablet check**, for the checks in the first table.
 
 The check screen shows a result line for each button. Copy it here, or take a photo of the screen.
 
@@ -31,17 +31,18 @@ If something is blocked, try the matching setting in the Amazon Kids parent sett
 
 "Decoded" means the app read the whole image, not only its size. The camera check asks for a full-size photo, written to the app's own storage, which is what release 1.1 needs.
 
-## Drawing speed, memory and saving (steps 2 to 4)
+## Drawing speed, memory and saving (steps 2 to 5)
 
-Do this on the coloring sheet, not the check screen. The June 2022 tablet is the one that decides.
+On Home, tap **Test**, then **Show the numbers while coloring**. This stays on until you turn it off the same way. Then open a sheet. The June 2022 tablet is the one that decides.
 
-1. Close the app fully and open it again. Tap **Memory** and take a photo of the top of the screen.
+1. Close the app fully, open it again and open a picture. Tap **Memory** and take a photo of the top of the screen.
 2. Tap **Restart**.
 3. Draw until it shows 10 minutes. Only time with a finger down counts. Use every tool and size, turn stay inside off for a while, zoom in and out, scribble fast for some of it, and paint in every part of the page.
 4. Fill the background a few times, once with a pattern. Lift your finger and wait two seconds. Take a photo. **At least 95.0% of frames must be under 33 ms. For fills, slow and unreported must both be 0.**
 5. Tap **Memory** and take another photo.
 6. Rest the side of your hand on the page, alone and while drawing. Tap **Memory** again and note the widest touch.
-7. Close the app from the list of recent apps while you are coloring, and open it again. The picture must be there, except for the last second or two. Tap **Memory** for the time it took to open.
+7. Close the app from the list of recent apps while you are coloring, and open it again. The picture must be the first one on Home, except for the last second or two. Open it and tap **Memory** for the time that took.
+8. Color a few sheets, then look through My Pictures. Do the small pictures appear quickly, and does scrolling stay smooth?
 
 | | June 2022 tablet | July 2023 tablet |
 | --- | --- | --- |
@@ -52,6 +53,7 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 | Memory after 10 minutes: app, native, graphics, page, undo | | |
 | Saving after 10 minutes: safe actions, slowest, paint copy | | |
 | Time to open the picture again. The target is under 2,000 ms | | |
+| Do My Pictures appear quickly and scroll smoothly? | | |
 | Does the line keep up with the finger? | | |
 | Does two-finger zoom work, without leaving marks? | | |
 | Does a resting hand leave marks? | | |
@@ -61,7 +63,7 @@ Do this on the coloring sheet, not the check screen. The June 2022 tablet is the
 
 - Only frames that show new paint count. If Android never reports how long one took, it is "unreported" and counts as slow.
 - "Saving" shows how many finished actions are on the storage chip already, the longest wait for that, and how long the drawing thread was busy copying the paint. The copy happens about five seconds after the last stroke, or after 30 strokes without a pause.
-- "Opened in" is the time from starting the screen to seeing the picture.
+- "Opened in" is the time from tapping a picture to seeing it.
 - "App" is all the memory the app uses. "Native" holds the pictures, and "graphics" is the screen chip's share. Some tablets report graphics as 0.
 - A fill is timed from lifting the finger to the fill being on the screen, and is slow from 200 ms. If Android never reports it, it is "unreported" and doesn't pass, because nobody knows how long it took.
 - "Page" is what the canvas should need: up to about 36 MB on this sheet (12 for paint, 12 for the stroke being drawn, 6 for sections, 3 for lines and up to 3 for staying inside).

@@ -33,5 +33,5 @@ Needs JDK 17 or newer and the Android SDK (platform 36), found through `ANDROID_
 ## How to work
 
 - Build one step of "V1 build order" at a time, on one branch with one pull request. Start in plan mode and stop when the step's check passes.
-- Step 0 is a throwaway screen, `CheckActivity`, behind the **Tablet check** button. Delete it, its button and `DrawView` once both Fire tablets pass.
-- `lines.png` and `sections.bin` in `app/src/main/assets` are the generated `09-under-the-sea` sheet. Packs replace them in step 6.
+- Step 0 is a throwaway screen, `CheckActivity`, behind the small **Test** button on Home. Delete it, `DrawView`, `TestReadout` and the button once both Fire tablets pass.
+- The pack in `app/src/main/assets/packs/generated` holds placeholder sheets. Real packs join it in step 6. Never change its `under-the-sea` sheet or its ID: test pictures use it, and `GalleryTest` checks it.

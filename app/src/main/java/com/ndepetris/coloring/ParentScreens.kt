@@ -138,6 +138,9 @@ class ParentScreen(main: MainActivity) : Screen(main) {
         val space = found.space
         text("${pictures(space.trashed)}, ${size(space.trashBytes)}")
         addView(main.button("Open Trash", R.drawable.ic_trash) { main.show(TrashScreen(main)) }, WRAP, WRAP)
+        title("Save to Photos")
+        switch("Photo button in My Pictures", settings.hasPhotoButton) { settings.hasPhotoButton = it }
+        text("Turn it off only if this child's profile can't save photos.")
         title("Storage")
         text("${pictures(space.pictures)} use ${size(space.pictureBytes)}. This tablet has ${size(main.filesDir.usableSpace)} left.")
         title("Tablet test")

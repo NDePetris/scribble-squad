@@ -78,6 +78,15 @@ fun Context.smallButton(label: String, color: Int, action: () -> Unit) = words(l
     layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(2), 0, dp(2), 0) }
 }
 
+/** The same with an icon. [name] is for screen readers. */
+fun Context.toolButton(label: String, name: String, icon: Int, color: Int, action: () -> Unit) = smallButton(label, color, action).apply {
+    textSize = 11f
+    contentDescription = name
+    setCompoundDrawablesWithIntrinsicBounds(null, context.getDrawable(icon), null, null)
+    setPadding(0, dp(5), 0, dp(3))
+    layoutParams.height = dp(52)
+}
+
 fun Context.row(vararg views: View) = LinearLayout(this).apply {
     gravity = Gravity.CENTER_VERTICAL
     isBaselineAligned = false

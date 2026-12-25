@@ -98,17 +98,21 @@ class PicturesScreen(main: MainActivity, private val page: Page?) : Screen(main)
         val picture = pictures[position]
         val page = main.pages.getValue(picture.info.sheet.id)
         val preview = PreviewView(main).also { main.previews.show(it, picture, page) }
-        val words = LinearLayout(main).apply {
+        val below = LinearLayout(main).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
-            addView(main.words(page.title, 15f).apply { maxLines = 1 })
-            addView(main.words(main.day(picture.modified), 14f, heavy = false))
+            setPadding(0, dp(4), 0, 0)
+            addView(main.words(page.title, 15f).apply { maxLines = 1; setPadding(dp(4), 0, 0, 0) })
+            addView(main.words(main.day(picture.modified), 14f, heavy = false).apply { setPadding(dp(4), 0, 0, dp(6)) })
+            val buttons = main.row(main.toolButton("Play", "Play ${page.title}", R.drawable.ic_play, SUN) { main.play(picture) })
+            if (main.settings.hasPhotoButton) buttons.addView(main.toolButton("Photo", "Save ${page.title} to Photos", R.drawable.ic_photo, PAPER) { main.savePhoto(picture) })
+            buttons.addView(
+                main.toolButton("Trash", "Move ${page.title} to trash", R.drawable.ic_trash, PAPER) {
+                    show(pictures - picture) // At once, so that a double tap can't ask twice.
+                    main.trash(picture)
+                },
+            )
+            addView(buttons, MATCH, WRAP)
         }
-        val trash = main.iconButton("Move ${page.title} to trash", R.drawable.ic_trash) {
-            show(pictures - picture) // At once, so that a double tap can't ask twice.
-            main.trash(picture)
-        }.apply { layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)) }
-        val below = main.row(words, trash).apply { setPadding(dp(4), dp(4), 0, 0) }
         return main.card(preview, "${page.title}, ${main.day(picture.modified)}", below) { main.open(page) { open(picture, it) } }
     }
 }

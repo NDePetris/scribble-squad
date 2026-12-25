@@ -23,6 +23,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Real packs, made by the pack tool. Git ignores them, so GitHub builds with the generated pack alone.
+    sourceSets["main"].assets.directories += "../private-packs"
+
     signingConfigs {
         if (!signing.isEmpty) {
             create("upload") {

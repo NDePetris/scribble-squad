@@ -7,3 +7,4 @@ keystore.properties
 *.jks
 # Real sheets found online stay out of this public repo.
 /sheets/
+/private-packs/

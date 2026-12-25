@@ -2,6 +2,7 @@ package com.ndepetris.coloring.core
 
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.util.UUID
 import java.util.concurrent.ScheduledExecutorService
 
@@ -49,15 +50,19 @@ class PictureStore(
      * goes back to the older one within that second. The order is right again after the next stroke, and nothing is
      * lost, so it isn't worth another field in the files.
      */
-    fun pictures(sheetId: String? = null): List<Entry> = (saved() + neverSaved())
-        .filter { sheetId == null || it.info.sheet.id == sheetId }
+    fun pictures(sheetId: String? = null): List<Entry> = entries(folder).filter { sheetId == null || it.info.sheet.id == sheetId }
+
+    /** What the parent area can bring back or delete, in the same order. */
+    fun trashed(): List<Entry> = entries(trash)
+
+    private fun entries(folder: File) = (saved(folder) + neverSaved(folder))
         .sortedWith(compareByDescending<Entry> { it.modified }.thenByDescending { it.info.created })
 
-    private fun saved() = folder.listFiles().orEmpty()
+    private fun saved(folder: File) = folder.listFiles().orEmpty().filter { !it.name.startsWith(DELETING) }
         .mapNotNull { files -> PictureFiles(files).let { it.readInfo()?.let { info -> Entry(it, info) } } }
 
     /** New pictures that storage has refused so far. They are only in memory, but a child must still find them. */
-    private fun neverSaved() = savers.values
+    private fun neverSaved(folder: File) = savers.values
         .filter { it.files.folder.parentFile == folder && it.files.readInfo() == null }
         .mapNotNull { saver -> saver.unsavedInfo()?.let { Entry(saver.files, it, saver.unsavedPaint()) } }
 
@@ -82,6 +87,58 @@ class PictureStore(
     /** Moves a picture to the trash, with whatever is still waiting to be saved in it. False if storage fails. */
     fun moveToTrash(id: String) = move(id, folder, trash)
     fun putBack(id: String) = move(id, trash, folder)
+
+    enum class Deleted {
+        YES,
+
+        /** It isn't in the trash, maybe because it was just put back. */
+        NOT_IN_TRASH,
+
+        /** It is still being saved. */
+        BUSY,
+        FAILED,
+    }
+
+    /**
+     * Deletes one picture for good. This is the only place that does. It looks again at this very moment, because the
+     * parent may have asked while something else was still going on.
+     */
+    fun deleteForever(id: String): Deleted {
+        val picture = trash.listFiles().orEmpty().find { it.name == id && it.isDirectory && !id.startsWith(DELETING) } ?: return Deleted.NOT_IN_TRASH
+        if (attempt { picture.canonicalFile.parentFile == trash.canonicalFile } != true) return Deleted.NOT_IN_TRASH // A link to elsewhere.
+        savers[id]?.work()
+        if (id in savers) return Deleted.BUSY
+        // Out of the way in one step, so that a crash can't leave half a picture among the others.
+        val doomed = File(trash, DELETING + id)
+        attempt { disk.rename(picture, doomed) } ?: return Deleted.FAILED
+        clear(doomed)
+        return Deleted.YES
+    }
+
+    /** Deletes what is in the trash now. Whatever is still being saved stays there, and nothing is deleted later on. */
+    fun emptyTrash(): List<Deleted> {
+        leftovers().forEach(::clear)
+        return trashed().map { deleteForever(it.id) }
+    }
+
+    /** What a crash or a failure left of deleted pictures. */
+    private fun leftovers() = trash.listFiles().orEmpty().filter { it.name.startsWith(DELETING) }
+
+    private fun clear(doomed: File) {
+        attempt { doomed.listFiles().orEmpty().forEach(disk::delete) }
+        attempt { disk.delete(doomed) }
+    }
+
+    class Space(val pictures: Int, val pictureBytes: Long, val trashed: Int, val trashBytes: Long)
+
+    /** [Space.trashBytes] is what [emptyTrash] would free right now. */
+    fun space(): Space {
+        val pictures = pictures()
+        val trashed = trashed().filter { it.id !in savers }
+        return Space(pictures.size, pictures.sumOf { bytes(it.files.folder) }, trashed.size, trashed.sumOf { bytes(it.files.folder) } + leftovers().sumOf(::bytes))
+    }
+
+    private fun bytes(folder: File) = folder.listFiles().orEmpty().sumOf { it.length() }
 
     private fun move(id: String, from: File, to: File) = attempt {
         if (!to.isDirectory && !to.mkdirs()) throw IOException("Can't make $to")
@@ -128,6 +185,57 @@ class PictureStore(
         }
         val files = entry.files
         files.folder.listFiles().orEmpty().filter { it.name.endsWith(Disk.UNFINISHED) }.forEach(disk::delete)
+        val found = find(files) { readPaint(files, it) } ?: return null
+        savers[files.folder.name]?.let { saver ->
+            saver.openAgain()
+            return picture(files, found, saver)
+        }
+        return picture(files, found, saver(files, found.info, start(files, found)))
+    }
+
+    private fun picture(files: PictureFiles, found: Found, saver: PictureSaver) =
+        Picture(files, found.info, found.paint?.tiles.orEmpty(), found.scan?.let { it to found.rest }, saver)
+
+    /**
+     * The picture as it is at this moment, to replay it or save it as a photo. The log and paint are looked at in one go,
+     * on the thread that writes them, so they belong together. After that, nothing has to wait for the reader, and
+     * whatever happens to the picture doesn't reach it: the paint is in memory, and the log stays open.
+     *
+     * It changes no file and needs no saver. Null if nothing can be read. Close it at the end.
+     */
+    fun artwork(entry: Entry): Artwork? {
+        savers[entry.id]?.work()
+        val saver = savers[entry.id]
+        val files = saver?.files ?: entry.files
+        val unsaved = saver?.unsavedPaint()
+        val found = find(files) { number -> attempt { files.readPaint(number) } }
+        if (found == null && unsaved == null) return null
+        val scan = found?.scan
+        val start = if (scan == null || scan.baseline == 0) emptyList() else attempt { files.readPaint(scan.baseline) }?.tiles
+        val log = if (scan == null) null else attempt { RandomAccessFile(files.log(scan.baseline), "r") }
+        // Paint that couldn't be saved yet is newer than anything in the files.
+        return if (unsaved != null) {
+            Artwork(files, unsaved.info, unsaved.tiles, emptyList(), start, scan, log)
+        } else if (log == null && found!!.rest.isNotEmpty()) {
+            null
+        } else {
+            Artwork(files, found!!.info, found.paint?.tiles.orEmpty(), found.rest, start, scan, log)
+        }
+    }
+
+    /**
+     * The best that is left of a picture: [paint], and then the actions [rest] from the log.
+     * [isWhole] says if the log can simply go on. If not, a new one starts from the paint, and the old one is kept.
+     */
+    private class Found(val scan: LogScan?, val paint: SavedPaint?, val rest: List<Int>, val isWhole: Boolean) {
+        val info: PictureInfo
+            get() {
+                val linesOnTop = if (scan != null && (paint == null || paint.number <= scan.last)) scan.linesOnTop else paint!!.info.linesOnTop
+                return (scan?.info ?: paint!!.info).copy(linesOnTop = linesOnTop)
+            }
+    }
+
+    private fun find(files: PictureFiles, readPaint: (Int) -> SavedPaint?): Found? {
         val logs = files.logs()
         val paints = files.paints()
         // The log that knows the most goes first. If two know the same, the newer one does.
@@ -140,35 +248,29 @@ class PictureStore(
                 val then = scan.activeAt[number]
                 // Otherwise it fits if everything on it is still there. What was undone and redone since is painted again.
                 if (!isNewer && (then == null || then != scan.active.take(then.size))) continue
-                val paint = readPaint(files, number) ?: continue
+                val paint = readPaint(number) ?: continue
                 val rest = if (isNewer) emptyList() else scan.active.drop(then!!.size)
-                return picture(files, scan, paint, rest, isWhole = !isNewer && baseline == logs.first())
+                return Found(scan, paint, rest, isWhole = !isNewer && baseline == logs.first())
             }
-            if (baseline == 0) return picture(files, scan, null, scan.active, isWhole = logs.first() == 0)
+            if (baseline == 0) return Found(scan, null, scan.active, isWhole = logs.first() == 0)
         }
-        val paint = paints.firstNotNullOfOrNull { readPaint(files, it) } ?: return null
-        return picture(files, null, paint, emptyList(), isWhole = false)
+        return paints.firstNotNullOfOrNull(readPaint)?.let { Found(null, it, emptyList(), isWhole = false) }
     }
 
-    /** [isWhole] says if the log can simply go on. If not, a new one starts from the paint, and the old one is kept. */
-    private fun picture(files: PictureFiles, scan: LogScan?, paint: SavedPaint?, rest: List<Int>, isWhole: Boolean): Picture {
-        val linesOnTop = if (scan != null && (paint == null || paint.number <= scan.last)) scan.linesOnTop else paint!!.info.linesOnTop
-        val info = (scan?.info ?: paint!!.info).copy(linesOnTop = linesOnTop)
-        savers[files.folder.name]?.let { saver ->
-            saver.openAgain()
-            return Picture(files, info, paint?.tiles.orEmpty(), scan?.let { it to rest }, saver)
-        }
-        val isTidy = scan != null && isWhole && when (scan.end) {
+    /** Where the next action goes. */
+    private fun start(files: PictureFiles, found: Found): PictureSaver.Start {
+        val scan = found.scan
+        val paint = found.paint
+        val isTidy = scan != null && found.isWhole && when (scan.end) {
             LogScan.End.CLEAN -> true
             LogScan.End.CUT_SHORT -> attempt { keepCopy(files.log(scan.baseline)) } != null
             LogScan.End.DAMAGED -> false
         }
-        val start = if (isTidy) {
+        return if (isTidy) {
             PictureSaver.Start(scan!!.last, paint?.number ?: 0, scan.baseline, scan.length, scan.active)
         } else {
             PictureSaver.Start(1 + maxOf(scan?.last ?: 0, files.paints().firstOrNull() ?: 0, files.logs().firstOrNull() ?: 0), hasGap = true)
         }
-        return Picture(files, info, paint?.tiles.orEmpty(), scan?.let { it to rest }, saver(files, info, start))
     }
 
     /** The next write cuts off the torn end of a log. The whole file stays beside it, in case more was wrong. */
@@ -198,6 +300,11 @@ class PictureStore(
         work()
     } catch (_: IOException) {
         null
+    }
+
+    private companion object {
+        /** Pictures have random names, so no picture can be called this. */
+        const val DELETING = ".deleting-"
     }
 }
 

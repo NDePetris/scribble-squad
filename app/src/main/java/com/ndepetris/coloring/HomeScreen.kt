@@ -1,10 +1,10 @@
 package com.ndepetris.coloring
 
-import android.app.AlertDialog
-import android.content.Intent
+import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.Color
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -45,31 +45,32 @@ class HomeScreen(main: MainActivity) : Screen(main) {
     private fun packs() = LinearLayout(main).apply {
         orientation = LinearLayout.VERTICAL
         clipToPadding = false
-        addTitle("Coloring packs")
-        addView(shelf(main.packs.map(::packCard)))
+        val packs = main.visiblePacks
+        if (packs.isNotEmpty()) {
+            addTitle("Coloring packs")
+            addView(shelf(packs.map(::packCard)))
+        }
     }
 
     private fun header() = main.row(
         main.words("Scribble Squad", 30f).apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) },
-        // For the tablet tests only. It goes away once both Fire tablets pass.
-        main.words(if (main.isTesting) "Test: on" else "Test", 12f, heavy = false).apply {
-            gravity = Gravity.CENTER
-            alpha = 0.7f
-            layoutParams = LinearLayout.LayoutParams(dp(64), dp(48))
-            setOnClickListener { chooseTest() }
-        },
+        gear(),
     )
 
-    private fun chooseTest() {
-        val numbers = if (main.isTesting) "Hide the numbers while coloring" else "Show the numbers while coloring"
-        AlertDialog.Builder(main).setTitle("Test").setItems(arrayOf(numbers, "Tablet check")) { _, which ->
-            if (which == 0) {
-                main.isTesting = !main.isTesting
-                build()
-            } else {
-                main.startActivity(Intent(main, CheckActivity::class.java))
+    /** For parents. A quick tap only says how, and a child who tries still needs the PIN. */
+    @SuppressLint("ClickableViewAccessibility") // A tap does what it should for everyone.
+    private fun gear(): View {
+        val button = main.iconButton("For parents", R.drawable.ic_gear, PAPER) { main.say("Grown-ups: hold the gear for two seconds.") }
+        val enter = Runnable { main.show(PinScreen(main)) }
+        button.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> button.postDelayed(enter, HOLD_MS)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> button.removeCallbacks(enter)
             }
-        }.show()
+            false
+        }
+        button.layoutParams = LinearLayout.LayoutParams(main.dp(56), main.dp(56))
+        return button
     }
 
     private fun welcome() = main.words("Pick a sheet and start coloring!", 20f, heavy = false).apply { setPadding(0, content.dp(12), 0, 0) }
@@ -143,5 +144,6 @@ class HomeScreen(main: MainActivity) : Screen(main) {
 
     private companion object {
         const val MOST_RECENT = 8
+        const val HOLD_MS = 2000L
     }
 }

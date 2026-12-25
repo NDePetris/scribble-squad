@@ -71,6 +71,13 @@ fun Context.iconButton(label: String, icon: Int, color: Int = Color.WHITE, actio
     pressable(color, 16, action)
 }
 
+/** One of several that share the width of a card. */
+fun Context.smallButton(label: String, color: Int, action: () -> Unit) = words(label, 13f).apply {
+    gravity = Gravity.CENTER
+    pressable(color, 14, action)
+    layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(2), 0, dp(2), 0) }
+}
+
 fun Context.row(vararg views: View) = LinearLayout(this).apply {
     gravity = Gravity.CENTER_VERTICAL
     isBaselineAligned = false

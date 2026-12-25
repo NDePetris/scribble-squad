@@ -19,7 +19,7 @@ class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen
     private val saver = open.saver
     val page = ColoringView(main, open.lines, open.painting)
     private val tray = Tray(main, page, home = main::goHome, hide = { showTray(false) })
-    private val readout = if (main.isTesting) TestReadout(main, page, saver) else null
+    private val readout = if (main.settings.isTesting) TestReadout(main, page, saver) else null
 
     /** Sits exactly where the hide button was, so a second tap brings the tray back and can't paint. */
     private val showButton = main.iconButton("Show tools", R.drawable.ic_show, PALE_SUN) { showTray(true) }.apply { visibility = View.GONE }

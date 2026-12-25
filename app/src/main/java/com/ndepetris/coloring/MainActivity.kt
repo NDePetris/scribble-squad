@@ -29,6 +29,9 @@ abstract class Screen(protected val main: MainActivity) {
     open fun pause() {}
     open fun close() {}
     open fun turn() {}
+
+    /** Closes when the app goes to the background, so that a child can't find it open. */
+    open val isForParents get() = false
 }
 
 /**
@@ -52,15 +55,16 @@ class MainActivity : Activity() {
     /** Changes when the child opens something else or goes back, so that a picture that loads too late is dropped. */
     private var opening: Any? = null
 
+    val settings by lazy { Settings(this) }
+
+    /** All packs, also those that children don't see. */
     val packs by lazy { loadPacks(assets) }
+    val visiblePacks get() = packs.filter { !it.isRetired && it.id !in settings.hiddenPacks }
+
+    /** All sheets. A picture can be opened even if its pack is hidden or retired. */
     val pages by lazy { packs.flatMap { it.pages }.associateBy { it.id } }
     val store get() = store(this)
     val previews get() = previews(this)
-
-    /** Shows the numbers for the tablet test while coloring. It lasts, because one of the tests restarts the app. */
-    var isTesting
-        get() = getPreferences(MODE_PRIVATE).getBoolean("testing", false)
-        set(value) = getPreferences(MODE_PRIVATE).edit().putBoolean("testing", value).apply()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,6 +142,13 @@ class MainActivity : Activity() {
         handler.post { if (!isDestroyed) result.onSuccess(show) }
     }
 
+    /** Whether a child can start a new picture on it. */
+    fun canStart(page: Page) = visiblePacks.any { page in it.pages }
+
+    fun startNew(page: Page) {
+        if (canStart(page)) open(page) { startNew(it) }
+    }
+
     /** Opens a picture of [page] to color. [find] runs on the saving thread. */
     fun open(page: Page, find: PictureStore.(Sheet) -> Picture?) {
         if (opening != null) return // The second tap of a double tap.
@@ -182,7 +193,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Nothing is deleted. After [UNDO_MS], only the parent area of step 6 can bring the picture back. */
+    /** Nothing is deleted. After [UNDO_MS], only the parent area can bring the picture back. */
     fun trash(picture: PictureStore.Entry) {
         if (opening != null) return // It may be this very picture.
         load({ store.moveToTrash(picture.id) }) { isDone ->
@@ -197,7 +208,7 @@ class MainActivity : Activity() {
     }
 
     /** A short message, with a button if there is something to do about it. */
-    private fun say(text: String, button: String? = null, action: () -> Unit = {}) {
+    fun say(text: String, button: String? = null, action: () -> Unit = {}) {
         message.removeAllViews()
         message.addView(words(text, 16f, heavy = false).apply { setTextColor(Color.WHITE); setPadding(0, dp(12), dp(12), dp(12)) })
         if (button != null) {
@@ -221,6 +232,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         screen.pause()
+        if (screens.any { it.isForParents }) goHome()
     }
 
     /** Pictures may have been saved or yesterday may have become today. */

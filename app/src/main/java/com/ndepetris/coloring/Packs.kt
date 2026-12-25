@@ -31,14 +31,20 @@ class Page(val id: String, val title: String, val width: Int, val height: Int, p
     fun sheet(sections: SectionMap) = Sheet(id, 1, width, height, sections.checksum)
 }
 
-class Pack(val title: String, val pages: List<Page>)
+/**
+ * A retired pack was in an earlier version of the app. Children don't see it anymore, but its sheets stay, because
+ * pictures need them.
+ */
+class Pack(val id: String, val title: String, val isRetired: Boolean, val pages: List<Page>)
 
 /** The packs inside the app. SPEC.md describes `pack.json`. */
 fun loadPacks(assets: AssetManager): List<Pack> = assets.list("packs").orEmpty().map { name ->
     val pack = JSONObject(assets.open("packs/$name/pack.json").reader().use { it.readText() })
     val pages = pack.getJSONArray("pages")
     Pack(
+        pack.getString("id"),
         pack.getString("title"),
+        pack.optBoolean("retired"),
         List(pages.length()) { i ->
             val page = pages.getJSONObject(i)
             Page(page.getString("id"), page.getString("title"), page.getInt("width"), page.getInt("height"), assets)

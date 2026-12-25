@@ -87,7 +87,7 @@ class HomeScreen(main: MainActivity) : Screen(main) {
             addView(main.words(page.title, 22f).apply { gravity = Gravity.CENTER })
             val wide = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) }
             addView(main.button("Keep Coloring", R.drawable.tool_pencil, SUN, 18f, open), wide)
-            addView(main.button("My Pictures", R.drawable.ic_pictures, GRAPE, 18f) { main.show(PicturesScreen(main, null)) }, wide)
+            addView(main.button("My Pictures", R.drawable.ic_pictures, SEA, 18f) { main.show(PicturesScreen(main, null)) }, wide)
         }
         return main.row(
             main.card(preview, "Keep coloring ${page.title}", null, open).apply { layoutParams = LinearLayout.LayoutParams(width, WRAP) },

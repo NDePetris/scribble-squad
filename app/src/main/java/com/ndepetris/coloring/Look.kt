@@ -16,10 +16,10 @@ import android.widget.TextView
 
 /** The look that all screens share. */
 val PAPER = Color.rgb(255, 246, 229)
-val INK = Color.rgb(43, 35, 80)
-val SUN = Color.rgb(255, 201, 60)
-val PALE_SUN = Color.rgb(255, 224, 138)
-val GRAPE = Color.rgb(123, 91, 230)
+val INK = Color.rgb(63, 50, 71)
+val SUN = Color.rgb(245, 200, 98)
+val PALE_SUN = Color.rgb(252, 226, 160)
+val SEA = Color.rgb(66, 111, 155)
 
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -34,7 +34,7 @@ fun rounded(color: Int, corner: Int) = GradientDrawable().apply {
 
 /** Shows a touch, so that a child sees which button it was. */
 fun View.pressable(color: Int, cornerDp: Int, action: () -> Unit) {
-    background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 43, 35, 80)), rounded(color, dp(cornerDp)), null)
+    background = RippleDrawable(ColorStateList.valueOf(INK and 0x32FFFFFF), rounded(color, dp(cornerDp)), null)
     setOnClickListener { action() }
 }
 
@@ -54,7 +54,7 @@ fun Context.button(label: String, icon: Int, color: Int = Color.WHITE, textSize:
     minHeight = dp(56)
     setPadding(dp(16), dp(6), dp(18), dp(6))
     val image = context.getDrawable(icon)!!.mutate()
-    if (color == GRAPE) {
+    if (color == SEA) {
         setTextColor(Color.WHITE)
         image.setTint(Color.WHITE)
     }

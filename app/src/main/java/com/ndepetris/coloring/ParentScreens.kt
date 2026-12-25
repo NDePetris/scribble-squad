@@ -142,7 +142,7 @@ class ParentScreen(main: MainActivity) : Screen(main) {
         switch("Photo button in My Pictures", settings.hasPhotoButton) { settings.hasPhotoButton = it }
         text("Turn it off only if this child's profile can't save photos.")
         title("Storage")
-        text("${pictures(space.pictures)} use ${size(space.pictureBytes)}. This tablet has ${size(main.filesDir.usableSpace)} left.")
+        text("${pictures(space.pictures)}, ${size(space.pictureBytes)}. This tablet has ${size(main.filesDir.usableSpace)} left.")
         title("Tablet test")
         text("For trying the app on the Fire tablets. It goes away after the family trial.")
         switch("Show the numbers while coloring", settings.isTesting) { settings.isTesting = it }

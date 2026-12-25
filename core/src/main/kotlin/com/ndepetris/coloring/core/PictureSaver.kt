@@ -45,8 +45,16 @@ class PictureSaver internal constructor(
     private var lastPaint: SavedPaint? = null
     private var paintNumber = if (start.hasGap) -1 else start.paint
     private var retry = false
-    private var leaving = false
     private var closed = false
+
+    /**
+     * How many have this picture open. Usually one, and none once the child has left. If an opening is cancelled and
+     * the picture is opened again at once, the second may come before the first has let go.
+     */
+    private var users = 1
+
+    /** Nothing was done yet if this is still the last action. */
+    private val opened = start.last
 
     /** The number of the last finished action. */
     @get:Synchronized
@@ -72,6 +80,9 @@ class PictureSaver internal constructor(
 
     /** Runs on the writing thread, once the child has left and everything is safe. */
     internal var onClosed: () -> Unit = {}
+
+    /** For a test, which lets the child act right between the last write and the decision to close. */
+    internal var beforeClosing: () -> Unit = {}
 
     /** Runs on the writing thread. True once the artwork is really at risk, and false when it is safe again. */
     @Volatile var onTrouble: (Boolean) -> Unit = {}
@@ -129,13 +140,13 @@ class PictureSaver internal constructor(
     }
 
     /**
-     * The child leaves the picture. [tiles] is a copy of all paint, needed only if [isPaintBehind]. Whatever isn't safe
+     * The child leaves the picture. Call it once for each time it was opened. [tiles] is a copy of all paint, needed only if [isPaintBehind]. Whatever isn't safe
      * yet is still tried until it is, and only then are the files let go.
      */
     @Synchronized
     fun close(tiles: List<PaintTile>? = null) {
-        if (leaving) return
-        leaving = true
+        if (users == 0) return
+        users--
         if (tiles != null && isPaintBehind && completed > 0) {
             val paint = SavedPaint(completed, info, tiles)
             lastPaint = if (newPaint == null) null else paint
@@ -145,31 +156,31 @@ class PictureSaver internal constructor(
         thread.execute(::work)
     }
 
-    /**
-     * The child is back before everything was safe. Tries once more, and if that fails, this saver goes on with the
-     * picture as it is in memory. Null if everything is safe, because then the files have it all.
-     */
-    internal fun resume(): Pair<PictureInfo, SavedPaint>? {
-        work()
-        return synchronized(this) {
-            val paint = lastPaint ?: newPaint
-            when {
-                !leaving || closed -> null
-                paint?.number == completed -> {
-                    leaving = false
-                    info to paint
-                }
-                else -> null.also { closed = true } // It was never given the last paint. Two savers must not share the files.
-            }
-        }
+    /** The picture is opened again before this saver has let it go. */
+    @Synchronized
+    internal fun openAgain() {
+        users++
     }
 
-    private fun work() {
+    /** True if the files have everything. */
+    internal val isSafe @Synchronized get() = newPaint == null && lastPaint == null && (durable >= completed || completed == opened)
+
+    /** The whole picture as it is now, if it is still waiting to be saved. */
+    @Synchronized
+    internal fun unsavedPaint(): SavedPaint? = (lastPaint ?: newPaint)?.takeIf { it.number == completed }?.let { SavedPaint(it.number, info, it.tiles) }
+
+    /** What there is to say about a picture that isn't on the storage chip at all. Null if nothing was painted. */
+    @Synchronized
+    internal fun unsavedInfo(): PictureInfo? = info.takeIf { completed > 0 }
+
+    /** Saves whatever is waiting. */
+    internal fun work() {
         if (synchronized(this) { closed }) return
         val logged = attempt(::writeLog)
         var painted = attempt(::writePaint)
         if (painted && takeLastPaint()) painted = attempt(::writePaint)
-        if (painted && letGo(logged)) {
+        if (painted) beforeClosing()
+        if (letGo()) {
             closeLog()
             if (failures > 0) onTrouble(false)
             onClosed()
@@ -201,10 +212,13 @@ class PictureSaver internal constructor(
         return true
     }
 
-    /** If the saved paint has every action, a log that can't be written doesn't matter anymore. */
+    /**
+     * Looks at what is safe at this very moment, because the child may have gone on since the last write. If the saved
+     * paint has every action, a log that can't be written doesn't matter anymore.
+     */
     @Synchronized
-    private fun letGo(isLogged: Boolean): Boolean {
-        if (leaving && (isLogged || durable >= completed)) closed = true
+    private fun letGo(): Boolean {
+        if (users == 0 && isSafe) closed = true
         return closed
     }
 

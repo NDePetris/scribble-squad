@@ -22,27 +22,44 @@ class PictureStore(
     /** Pictures that are open or still being saved, by folder name. */
     private val savers = HashMap<String, PictureSaver>()
 
-    /** A saved picture that hasn't been opened. */
-    class Entry internal constructor(internal val files: PictureFiles, val info: PictureInfo) {
+    /** A picture in a gallery. [unsaved] is its paint if storage has refused all of it so far. */
+    class Entry internal constructor(
+        internal val files: PictureFiles, val info: PictureInfo, internal val unsaved: SavedPaint? = null,
+    ) {
         val id: String = files.folder.name
 
         /** Changes when the picture does. */
-        val revision = files.revision()
+        val revision = if (unsaved == null) files.revision() else "unsaved-${unsaved.number}"
 
         /** A small picture of it, and whether it shows the latest revision. */
         val preview: File? = files.preview(revision).takeIf { it.exists() } ?: files.previews().maxByOrNull { it.lastModified() }
         val isPreviewFresh = preview == files.preview(revision)
 
-        /** When it was last colored. */
-        val modified: Long = (files.logs().map(files::log) + files.paints().map(files::paint)).maxOfOrNull { it.lastModified() } ?: 0
+        /**
+         * When it was last colored. This comes from the files, and Android 9 counts their times in whole seconds. See
+         * [pictures] for two pictures from the same second.
+         */
+        val modified: Long = (files.logs().map(files::log) + files.paints().map(files::paint)).maxOfOrNull { it.lastModified() } ?: info.created
     }
 
-    /** The pictures of one sheet, or all of them, the last colored one first. */
-    fun pictures(sheetId: String? = null): List<Entry> = folder.listFiles().orEmpty()
-        .mapNotNull { files -> PictureFiles(files).let { it.readInfo()?.let { info -> Entry(it, info) } } }
+    /**
+     * The pictures of one sheet, or all of them, the last colored one first.
+     *
+     * If two were colored within the same second, the one that was started later comes first. That is wrong if a child
+     * goes back to the older one within that second. The order is right again after the next stroke, and nothing is
+     * lost, so it isn't worth another field in the files.
+     */
+    fun pictures(sheetId: String? = null): List<Entry> = (saved() + neverSaved())
         .filter { sheetId == null || it.info.sheet.id == sheetId }
-        // Android 9 counts file times in whole seconds, so the newer of two pictures decides if they are the same.
         .sortedWith(compareByDescending<Entry> { it.modified }.thenByDescending { it.info.created })
+
+    private fun saved() = folder.listFiles().orEmpty()
+        .mapNotNull { files -> PictureFiles(files).let { it.readInfo()?.let { info -> Entry(it, info) } } }
+
+    /** New pictures that storage has refused so far. They are only in memory, but a child must still find them. */
+    private fun neverSaved() = savers.values
+        .filter { it.files.folder.parentFile == folder && it.files.readInfo() == null }
+        .mapNotNull { saver -> saver.unsavedInfo()?.let { Entry(saver.files, it, saver.unsavedPaint()) } }
 
     /** The last colored picture of this sheet that can be opened, or a new one. */
     fun openLatest(sheet: Sheet): Picture = pictures(sheet.id).firstNotNullOfOrNull { open(it, sheet) } ?: startNew(sheet)
@@ -74,9 +91,13 @@ class PictureStore(
         disk.syncFolder(to)
     } != null
 
-    /** The newest saved paint, to make a preview from. It only reads, so any thread may call it. Null if there is none. */
-    fun readPaint(entry: Entry): Pair<PictureInfo, List<PaintTile>>? = entry.files.paints()
-        .firstNotNullOfOrNull { number -> attempt { entry.files.readPaint(number) } }?.let { it.info to it.tiles }
+    /**
+     * The newest saved paint, to make a preview from. It only reads, so any thread may call it. Null if there is none.
+     * Strokes that only the log has are missing until the next paint is saved. Repeating them here would be too slow.
+     */
+    fun readPaint(entry: Entry): Pair<PictureInfo, List<PaintTile>>? =
+        (entry.unsaved ?: entry.files.paints().firstNotNullOfOrNull { number -> attempt { entry.files.readPaint(number) } })
+            ?.let { it.info to it.tiles }
 
     /** Does nothing if the picture has changed or moved since [entry] was read. */
     fun savePreview(entry: Entry, preview: ByteArray) {
@@ -92,11 +113,18 @@ class PictureStore(
     /**
      * Finds the best paint that is left. Null if there is none, or if the sheet has changed, because the paint would
      * not fit. The files then stay as they are.
+     *
+     * A picture never has two savers. If one still has it, that one goes on with it.
      */
     fun open(entry: Entry, sheet: Sheet): Picture? {
         if (entry.info.sheet != sheet) return null
+        savers[entry.id]?.work() // Maybe storage works again. If it was only waiting for that, it lets go now.
         savers[entry.id]?.let { saver ->
-            saver.resume()?.let { (info, paint) -> return Picture(saver.files, info, paint.tiles, null, saver) }
+            saver.unsavedPaint()?.let { paint ->
+                saver.openAgain()
+                return Picture(saver.files, paint.info, paint.tiles, null, saver)
+            }
+            if (!saver.isSafe) return null // Somebody is coloring it.
         }
         val files = entry.files
         files.folder.listFiles().orEmpty().filter { it.name.endsWith(Disk.UNFINISHED) }.forEach(disk::delete)
@@ -124,6 +152,12 @@ class PictureStore(
 
     /** [isWhole] says if the log can simply go on. If not, a new one starts from the paint, and the old one is kept. */
     private fun picture(files: PictureFiles, scan: LogScan?, paint: SavedPaint?, rest: List<Int>, isWhole: Boolean): Picture {
+        val linesOnTop = if (scan != null && (paint == null || paint.number <= scan.last)) scan.linesOnTop else paint!!.info.linesOnTop
+        val info = (scan?.info ?: paint!!.info).copy(linesOnTop = linesOnTop)
+        savers[files.folder.name]?.let { saver ->
+            saver.openAgain()
+            return Picture(files, info, paint?.tiles.orEmpty(), scan?.let { it to rest }, saver)
+        }
         val isTidy = scan != null && isWhole && when (scan.end) {
             LogScan.End.CLEAN -> true
             LogScan.End.CUT_SHORT -> attempt { keepCopy(files.log(scan.baseline)) } != null
@@ -134,8 +168,6 @@ class PictureStore(
         } else {
             PictureSaver.Start(1 + maxOf(scan?.last ?: 0, files.paints().firstOrNull() ?: 0, files.logs().firstOrNull() ?: 0), hasGap = true)
         }
-        val linesOnTop = if (scan != null && (paint == null || paint.number <= scan.last)) scan.linesOnTop else paint!!.info.linesOnTop
-        val info = (scan?.info ?: paint!!.info).copy(linesOnTop = linesOnTop)
         return Picture(files, info, paint?.tiles.orEmpty(), scan?.let { it to rest }, saver(files, info, start))
     }
 

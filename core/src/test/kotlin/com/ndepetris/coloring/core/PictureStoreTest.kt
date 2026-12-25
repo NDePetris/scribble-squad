@@ -590,6 +590,116 @@ class PictureStoreTest {
         assertEquals(other.paint, store().openAgain(other).paint)
     }
 
+    /** The writer has nothing left to do, and is about to close or not, when the child paints once more and leaves. */
+    @Test
+    fun `an action right before closing is still saved`() {
+        for (isFull in listOf(false, true)) for (last in listOf("paint", "undo")) {
+            root.listFiles()!!.forEach { it.deleteRecursively() }
+            val disk = ShakyDisk()
+            val store = store(disk)
+            val canvas = onThread { Canvas(store.startNew(sheet)) }
+            canvas.paint(1)
+            canvas.save()
+            settle()
+            var isLate = false
+            canvas.saver.beforeClosing = {
+                if (!isLate) {
+                    isLate = true
+                    disk.isFull = isFull
+                    if (last == "paint") canvas.paint(2) else canvas.undo()
+                    canvas.leave()
+                    assertFalse(canvas.saver.isSafe)
+                }
+            }
+            onThread { canvas.saver.work() }
+            assertTrue(isLate)
+            settle()
+            if (isFull) assertEquals(1, canvas.saver.durable)
+            disk.isFull = false
+            waitUntil("the last action is safe") { canvas.saver.durable == 2 }
+            settle()
+            assertEquals(canvas.paint, onThread { Canvas(store().openLatest(sheet)) }.paint, "$last, full: $isFull")
+        }
+    }
+
+    /** The child taps a picture, goes back before it shows, and taps it again. The first saver hears of it late or early. */
+    @Test
+    fun `opening, cancelling and opening again keeps one saver and all artwork`() {
+        for (isFull in listOf(false, true)) for (firstLetsGo in listOf("before", "after", "at the end")) {
+            root.listFiles()!!.forEach { it.deleteRecursively() }
+            val disk = ShakyDisk()
+            val store = store(disk)
+            val canvas = onThread { Canvas(store.startNew(sheet)) }
+            canvas.paint(1)
+            settle()
+            disk.isFull = isFull
+            canvas.paint(2)
+            canvas.leave()
+            settle()
+            val cancelled = store.openAgain(canvas)
+            assertEquals(canvas.paint, cancelled.paint)
+            if (firstLetsGo == "before") cancelled.saver.close()
+            var again = store.openAgain(canvas)
+            assertEquals(canvas.paint, again.paint, "full: $isFull, $firstLetsGo")
+            if (isFull || firstLetsGo != "before") assertTrue(cancelled.saver === again.saver)
+            if (firstLetsGo == "after") cancelled.saver.close()
+            settle()
+            again.paint(3)
+            again.save()
+            again.paint(4)
+            again.leave()
+            if (firstLetsGo == "at the end") cancelled.saver.close()
+            settle()
+            disk.isFull = false
+            waitUntil("everything is safe") { again.saver.isSafe }
+            settle()
+            assertEquals(again.paint, onThread { Canvas(store().openLatest(sheet)) }.paint)
+            val last = store.openAgain(canvas)
+            assertEquals(again.paint, last.paint)
+            assertTrue(last.saver !== again.saver, "the old one has let go")
+        }
+    }
+
+    @Test
+    fun `a picture that somebody is coloring isn't opened a second time`() {
+        val disk = ShakyDisk()
+        val store = store(disk)
+        val canvas = onThread { Canvas(store.startNew(sheet)) }
+        canvas.paint(1)
+        settle()
+        disk.isFull = true
+        canvas.paint(2)
+        settle()
+        assertNull(onThread { store.open(store.pictures().single(), sheet) })
+    }
+
+    @Test
+    fun `a new picture that storage refuses can still be found and opened`() {
+        val disk = ShakyDisk()
+        val store = store(disk)
+        disk.isFull = true
+        val blank = onThread { Canvas(store.startNew(sheet)) }
+        blank.leave()
+        val canvas = onThread { Canvas(store.startNew(sheet)) }
+        canvas.paint(1)
+        canvas.leave()
+        settle()
+        val entry = onThread { store.pictures().single() }
+        assertEquals(canvas.picture.folder.name, entry.id)
+        assertEquals(1, store.readPaint(entry)!!.second.size, "its preview shows the paint")
+        onThread { store.savePreview(entry, byteArrayOf(1)) }
+        assertFalse(onThread { store.moveToTrash(entry.id) })
+        val again = onThread { Canvas(store.openLatest(sheet)) }
+        assertEquals(canvas.paint, again.paint)
+        again.paint(2)
+        again.leave()
+        disk.isFull = false
+        waitUntil("it is saved") { again.saver.isSafe }
+        settle()
+        assertEquals(listOf(entry.id), onThread { store.pictures() }.map { it.id })
+        assertEquals(again.paint, onThread { Canvas(store().openLatest(sheet)) }.paint)
+    }
+
     @Test
     fun `a late save never brings a picture back from the trash, and undo loses nothing`() {
         for (putBackFirst in listOf(false, true)) {

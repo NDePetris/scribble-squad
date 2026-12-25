@@ -67,7 +67,8 @@ sha256sum app-release.apk
 | 6 | 0.0.6 | `f95eb8c` | `29777988a44d0345c82d2f7b0848f161f6111462746ba8aff9c944b3f418cfec` | Pixel 9 Pro, installed directly: looked good. Not on the Fire tablets yet |
 | 7 | 0.0.7 | `cb7779d` | `2bc0678d7a787128122858ad4321c98a92e64a3998051da75c8db81318b55ff6` | Replaced by build 8 after a review |
 | 8 | 0.0.8 | `7687b81` | `816bb1d27a30f81420fbcde2a0c70756698a16394e5c4ecfb8cffd30fe81d493` | Built for a try of saving on the Pixel 9 Pro. Not installed yet |
-| 9 | 0.0.9 | `afa9795` | `881c31f69a90f1c67504dbaeae9bb07d93af454bb83fbbdd175e6135ec484909` | Home and My Pictures, for trying with a child. Not installed yet |
+| 9 | 0.0.9 | `afa9795` | `881c31f69a90f1c67504dbaeae9bb07d93af454bb83fbbdd175e6135ec484909` | Home and My Pictures, for trying with a child. Replaced by build 10 after a review |
+| 10 | 0.0.10 | `f19c31c` | `bf741ffc316dec4178268d530c60e1f4775440d551568e17fc5799f1c75d4333` | Review fixes, the watercolor squad and the new icon. Not installed yet |
 
 ## Signing key
 

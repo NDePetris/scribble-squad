@@ -18,10 +18,13 @@ android {
         applicationId = "com.ndepetris.coloring" // Never change: a new ID loses saved pictures.
         minSdk = 28 // Fire OS 7
         targetSdk = 30 // Fire OS 8
-        versionCode = 10 // Raise for every upload, or Amazon won't deliver it.
-        versionName = "0.0.10"
+        versionCode = 12 // Raise for every upload, or Amazon won't deliver it.
+        versionName = "0.0.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    // Real packs, made by the pack tool. Git ignores them, so GitHub builds with the generated pack alone.
+    sourceSets["main"].assets.directories += "../private-packs"
 
     signingConfigs {
         if (!signing.isEmpty) {

@@ -1,6 +1,8 @@
 package com.ndepetris.coloring
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import com.ndepetris.coloring.core.Action
@@ -178,21 +180,64 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     /** Opens a saved picture on this blank page. Its strokes go through the same code as a child's. They can't be undone. */
     fun open(picture: Picture) {
         picture.tiles.forEach(paint::restore)
-        isReplaying = true
         picture.replay(::repeat)
-        isReplaying = false
     }
 
-    private fun repeat(action: Action) {
-        when (action) {
-            is Action.Stroke -> {
-                val brush = Brush(Tool.of(action.tool)!!, action.color, Pattern.of(action.pattern)!!, action.size, action.stayInside)
-                startStroke(brush, action.points[0], action.points[1], 0)
-                for (i in 1 until action.times.size) moveStroke(action.points[2 * i], action.points[2 * i + 1], action.times[i].toLong())
-                finishStroke()
+    /** Puts other paint on the page instead of what is there. For looking only: nothing can be undone. */
+    fun show(tiles: List<PaintTile>) {
+        cancelStroke()
+        paint.clear()
+        tiles.forEach(paint::restore)
+    }
+
+    fun repeat(action: Action) {
+        val step = Repeat(action)
+        while (!step.finish()) Unit
+    }
+
+    /**
+     * Paints a saved action again, at once or little by little. It keeps no copies for undoing. The brush always gets
+     * the times that the child's finger took, however fast this goes.
+     */
+    inner class Repeat(private val action: Action) {
+        private var next = 0
+
+        /** Goes on to where the finger was [ms] milliseconds after it landed. A fill only comes at the end. */
+        fun advanceTo(ms: Int) {
+            if (action !is Action.Stroke) return
+            val end = minOf(action.times.size, next + MOST_AT_ONCE)
+            quietly {
+                while (next < end && action.times[next] <= ms) {
+                    val x = action.points[2 * next]
+                    val y = action.points[2 * next + 1]
+                    if (next == 0) {
+                        startStroke(Brush(Tool.of(action.tool)!!, action.color, Pattern.of(action.pattern)!!, action.size, action.stayInside), x, y, action.times[0].toLong())
+                    } else {
+                        moveStroke(x, y, action.times[next].toLong())
+                    }
+                    next++
+                }
             }
-            is Action.Fill -> fill(action.x, action.y, action.color, Pattern.of(action.pattern)!!)
-            else -> Unit
+        }
+
+        /** Paints the rest, or a part of it if that is a lot. True once nothing is left. */
+        fun finish(): Boolean {
+            when (action) {
+                is Action.Stroke -> {
+                    advanceTo(Int.MAX_VALUE)
+                    if (next < action.times.size) return false
+                    quietly { finishStroke() }
+                }
+                is Action.Fill -> quietly { fill(action.x, action.y, action.color, Pattern.of(action.pattern)!!) }
+                else -> Unit
+            }
+            return true
+        }
+
+        private fun quietly(paintIt: () -> Unit) {
+            isReplaying = true
+            paintIt()
+            isReplaying = false
         }
     }
 
@@ -242,7 +287,20 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         }
     }
 
+    /** The whole page: paper, paint, and the printed lines above or below the paint. */
+    fun drawPage(canvas: Canvas, lines: Bitmap, linesOnTop: Boolean) {
+        canvas.drawRect(0f, 0f, lines.width.toFloat(), lines.height.toFloat(), PAPER)
+        if (!linesOnTop) canvas.drawBitmap(lines, 0f, 0f, INK)
+        drawOn(canvas)
+        if (linesOnTop) canvas.drawBitmap(lines, 0f, 0f, INK)
+    }
+
     companion object {
+        /** Points of a stroke to paint before looking whether someone wants to stop. */
+        private const val MOST_AT_ONCE = 500
+        private val PAPER = Paint().apply { color = Color.WHITE }
+        private val INK = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
+
         /** Whether this version of the app can repeat a saved action. */
         fun canRepeat(action: Action) = when (action) {
             is Action.Stroke -> {

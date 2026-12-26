@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "old",
+  "title": "Old Sheets",
+  "retired": true,
+  "pages": [
+    { "id": "old/boat", "title": "Boat", "width": 300, "height": 400, "sections": 5 }
+  ]
+}

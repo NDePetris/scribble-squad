@@ -2,7 +2,7 @@
 
 Run this **inside the child's profile** on each tablet, connected to Wi-Fi. First put any picture on the child's profile that this app didn't make, such as a photo from the Camera app or a screenshot (press power and volume down). The file picker check uses it.
 
-The app opens on Home. Tap the small **Test** button at the top, then **Tablet check**, for the checks in the first table.
+Everything for this test is in the parent area. Hold the gear on Home for two seconds and enter your PIN, or choose one the first time. Then tap **Tablet check** for the checks in the first table.
 
 The check screen shows a result line for each button. Copy it here, or take a photo of the screen.
 
@@ -31,9 +31,9 @@ If something is blocked, try the matching setting in the Amazon Kids parent sett
 
 "Decoded" means the app read the whole image, not only its size. The camera check asks for a full-size photo, written to the app's own storage, which is what release 1.1 needs.
 
-## Drawing speed, memory and saving (steps 2 to 5)
+## Drawing speed, memory, saving, replay and photos (steps 2 to 7)
 
-On Home, tap **Test**, then **Show the numbers while coloring**. This stays on until you turn it off the same way. Then open a sheet. The June 2022 tablet is the one that decides.
+In the parent area, turn on **Show the numbers while coloring and replaying**. It stays on until you turn it off. While it is on, a photo that can't be saved also shows the reason. Then open a sheet. The June 2022 tablet is the one that decides.
 
 1. Close the app fully, open it again and open a picture. Tap **Memory** and take a photo of the top of the screen.
 2. Tap **Restart**.
@@ -43,6 +43,8 @@ On Home, tap **Test**, then **Show the numbers while coloring**. This stays on u
 6. Rest the side of your hand on the page, alone and while drawing. Tap **Memory** again and note the widest touch.
 7. Close the app from the list of recent apps while you are coloring, and open it again. The picture must be the first one on Home, except for the last second or two. Open it and tap **Memory** for the time that took.
 8. Color a few sheets, then look through My Pictures. Do the small pictures appear quickly, and does scrolling stay smooth?
+9. Play the picture from step 3. At the end, numbers appear at the top. Take a photo, tap **Play Again** until it says "Play 5", and take another photo. **The finished picture must be on screen within 32 seconds, and 2 of 3 frame bitmaps must be free. From play 1 to play 5, app memory should grow by less than 20 MB.** Then play a picture with only a few taps.
+10. Tap **Photo** on a picture, allow access if asked, and look for it in the child's Photos.
 
 | | June 2022 tablet | July 2023 tablet |
 | --- | --- | --- |
@@ -54,6 +56,11 @@ On Home, tap **Test**, then **Show the numbers while coloring**. This stays on u
 | Saving after 10 minutes: safe actions, slowest, paint copy | | |
 | Time to open the picture again. The target is under 2,000 ms | | |
 | Do My Pictures appear quickly and scroll smoothly? | | |
+| Long replay, play 1: seconds until the finished picture, pictures per second, free bitmaps, app memory | | |
+| Long replay, play 5: the same | | |
+| Short replay: seconds until the finished picture | | |
+| Is the replay smooth, and does its end look like the picture? | | |
+| Photo: the message, and is it in the child's Photos | | |
 | Does the line keep up with the finger? | | |
 | Does two-finger zoom work, without leaving marks? | | |
 | Does a resting hand leave marks? | | |
@@ -65,6 +72,7 @@ On Home, tap **Test**, then **Show the numbers while coloring**. This stays on u
 - "Saving" shows how many finished actions are on the storage chip already, the longest wait for that, and how long the drawing thread was busy copying the paint. The copy happens about five seconds after the last stroke, or after 30 strokes without a pause.
 - "Opened in" is the time from tapping a picture to seeing it.
 - "App" is all the memory the app uses. "Native" holds the pictures, and "graphics" is the screen chip's share. Some tablets report graphics as 0.
+- A replay shows two times. The first is until the strokes stopped, at most 30 seconds. The second is until the finished picture was on the screen. Under about 15 pictures per second it looks jumpy.
 - A fill is timed from lifting the finger to the fill being on the screen, and is slow from 200 ms. If Android never reports it, it is "unreported" and doesn't pass, because nobody knows how long it took.
 - "Page" is what the canvas should need: up to about 36 MB on this sheet (12 for paint, 12 for the stroke being drawn, 6 for sections, 3 for lines and up to 3 for staying inside).
 - "Undo" is the copies that undo and redo use, and the most they may use: 64 MB, or a third of what the tablet allows one app if that is less.
@@ -80,6 +88,6 @@ On Home, tap **Test**, then **Show the numbers while coloring**. This stays on u
 | If this fails | Then |
 | --- | --- |
 | Drawing or the Amazon install | Stop and rethink before step 1 |
-| Save photo | Send pictures over Wi-Fi instead |
-| Camera or file picker | Release 1.1 can't use it in the child's profile. Packs still work |
+| Save photo or Photo | If a second try and the Amazon Kids settings don't help, turn off **Photo button** in the parent area of that tablet. Version 1 can go ahead without it |
+| Camera or file picker | Version 1 is unaffected. Release 1.1 can't use it in the child's profile. Packs still work |
 | Download | V1 is unaffected, because packs ship inside the app |

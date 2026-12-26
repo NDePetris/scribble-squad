@@ -1,5 +1,6 @@
 package com.ndepetris.coloring
 
+import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -19,6 +20,7 @@ class AppDriver {
 
     init {
         onSavingThread { listOf("pictures", "pictures-trash").forEach { File(files, it).deleteRecursively() } }
+        instrumentation.targetContext.getSharedPreferences(Settings.NAME, Context.MODE_PRIVATE).edit().clear().commit()
         val intent = Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         main = instrumentation.startActivitySync(intent) as MainActivity
         waitFor("Home") { find("Coloring packs") }
@@ -43,16 +45,18 @@ class AppDriver {
         }
     }
 
-    /** The first thing on the screen with this text or description. */
-    fun find(name: String): View? = all(main.window.decorView).firstOrNull { view ->
+    /** The first thing with this text or description on the screen, or in a part of it. */
+    fun find(name: String, within: View = main.window.decorView): View? = all(within).firstOrNull { view ->
         view.isShown && (view.contentDescription?.toString() == name || view.contentDescription == null && (view as? TextView)?.text?.toString() == name)
     }
 
     /** Looks further down the cards if it isn't on the screen, as small screens show only a few. */
     fun tap(name: String) {
-        waitFor(name) { find(name)?.takeIf { it.isLaidOut } ?: null.also { scroll() } }
+        look(name)
         onScreen { checkNotNull(find(name)).performClick() }
     }
+
+    fun look(name: String): View = waitFor(name) { find(name)?.takeIf { it.isLaidOut } ?: null.also { scroll() } }
 
     fun waitForColoring(): ColoringScreen = waitFor("coloring") { (main.screen as? ColoringScreen)?.takeIf { it.page.width > 0 } }
 
@@ -64,11 +68,13 @@ class AppDriver {
         }
     }
 
-    private fun scroll() = all(main.window.decorView).filterIsInstance<GridView>().filter { it.isShown && it.count > 0 }.forEach {
+    inline fun <reified T : View> all() = all(main.window.decorView).filterIsInstance<T>()
+
+    private fun scroll() = all<GridView>().filter { it.isShown && it.count > 0 }.forEach {
         it.setSelection((it.lastVisiblePosition + 1) % it.count)
     }
 
-    private fun all(view: View): Sequence<View> = sequence {
+    fun all(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(all(view.getChildAt(i)))
     }

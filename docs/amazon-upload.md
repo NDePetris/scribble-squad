@@ -7,7 +7,7 @@ Button names come from Amazon's help pages as of December 2026 and may differ sl
 - `app-release.apk`, the signed app
 - `icon-512.png`, for the app icon field
 
-The newest app and icon are in the Scribble Squad project's files, in the `step-5` folder, named `scribble-squad-0.0.10.apk` and `squad-icon-512.png`.
+The newest app and icon are in the Scribble Squad project's files, in the `steps-6-to-8` folder, named `scribble-squad-0.0.12.apk` and `squad-icon-512.png`.
 
 Don't also copy the APK onto a tablet by hand. Amazon re-signs the app, so a hand-installed copy and an Amazon copy can't update each other.
 
@@ -43,8 +43,18 @@ Follow [device-check.md](device-check.md) on both tablets.
 ## Later uploads
 
 1. Raise `versionCode` and `versionName`, and commit. Build only from a clean commit: `git status` shows no changes.
-2. Run `./gradlew assembleRelease` and add a row to the upload log.
-3. Use **Add upcoming version** on the same test.
+2. Put the private packs in place (`docs/sheets.md`) and run `./gradlew assembleRelease`.
+3. Check what is really inside the app, against the list of the last version that went to a tablet:
+
+   ```
+   ./gradlew -q :packtool:run --args="check app/build/outputs/apk/release/app-release.apk last.sha256 private-packs/packs new.sha256"
+   ```
+
+   It stops if a page of the last version is missing or different, or if a finished page didn't make it in. Keep `new.sha256` with the private files. It becomes the last list once this version is on a tablet.
+4. Add a row to the upload log.
+5. Use **Add upcoming version** on the same test.
+
+If a parent forgot the PIN, raise `RESETS` in `Settings.kt` by one for the next build. That version forgets the PIN once and changes nothing else. Never clear the app's data, because that deletes every picture.
 
 Never uninstall the app once it holds real pictures.
 
@@ -69,6 +79,8 @@ sha256sum app-release.apk
 | 8 | 0.0.8 | `7687b81` | `816bb1d27a30f81420fbcde2a0c70756698a16394e5c4ecfb8cffd30fe81d493` | Built for a try of saving on the Pixel 9 Pro. Not installed yet |
 | 9 | 0.0.9 | `afa9795` | `881c31f69a90f1c67504dbaeae9bb07d93af454bb83fbbdd175e6135ec484909` | Home and My Pictures, for trying with a child. Replaced by build 10 after a review |
 | 10 | 0.0.10 | `f19c31c` | `bf741ffc316dec4178268d530c60e1f4775440d551568e17fc5799f1c75d4333` | Review fixes, the watercolor squad and the new icon. Not installed yet |
+| 11 | 0.0.11 | `b19258f` | `b110740b0c120d1f3d0a65de29b8b6fb7e86b4b6cf607fc7b1f5d14fe3695ef5` | Private packs, the parent area, replay and Save to Photos. Updating from build 10 on an emulator left every saved picture file unchanged. Replaced by build 12 after a review |
+| 12 | 0.0.12 | `7bd621a` | `1ce77963a74f88e62179199fc299558c3a38b25a7d032376b43a9c3c74e31748` | Review fixes, and replay numbers for the tablet test. Updating from build 11 on an emulator left every saved picture file unchanged. Not installed on a tablet yet |
 
 ## Signing key
 

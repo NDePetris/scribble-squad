@@ -14,11 +14,23 @@ The tool can tell that it finished a sheet. It can't tell whether the sheet is g
 - **Original** shows nothing that is missing from the cleaned-up lines.
 - The parts a kid would want to color each fill with one tap, and few are too small to hit.
 
-Leave a sheet out of the app until it is approved.
+Only approved sheets get into a pack. Each sheet has a review code on the page. To approve sheets, run `./gradlew -q :packtool:run --args="approve sheets 1a2b3c4d 5e6f7a8b"` with their codes. This writes `approved=` and the SHA-256 of the lines, sections and small picture into the sheet's settings file. If the sheet, its settings or the tool change what comes out, the approval doesn't fit anymore and the sheet has to be looked at again.
+
+## Make packs
+
+1. Put a `pack.properties` into the pack's folder, with `id=ocean-friends` and `title=Ocean Friends`.
+2. Add `id=turtle` and `title=Sea Turtle` to each sheet's settings file, and for yourself `source=` and `rights=`. Those two stay on the computer.
+3. Run `./gradlew -q :packtool:run --args="build sheets"`. The packs go to `private-packs/packs`, which Git ignores, and the next build of the app has them.
+
+**Never remove or change what is finished.** Children's pictures need it. The tool never makes a finished page again, and stops if a sheet or pack behind one is gone. Changed art needs a new `id`. To take a pack away from children, add `retired=true` to its `pack.properties`.
+
+Keep the `sheets` and `private-packs` folders safe, but not in this repo: a release needs both.
 
 ## Fix a sheet
 
 Next to the sheet, add a file with the same name plus `.properties`, such as `bee.webp.properties`. For one page of a longer PDF, use `book.pdf-2.properties`. Include only what you want to change, such as `gapBridge=8`, then run the tool again.
+
+The same file holds the notes for making packs, which are explained above.
 
 | Setting | Normal | Change it when |
 | --- | --- | --- |

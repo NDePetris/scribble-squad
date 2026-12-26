@@ -19,8 +19,9 @@ private fun checksum(bytes: ByteArray) = CRC32().apply { update(bytes) }.value.t
 /** The file ends inside a block, as after a crash in the middle of writing. */
 internal class CutShortException : IOException("The file is cut short")
 
-internal class BlockReader(file: File) : Closeable {
-    private val size = file.length()
+/** Reads no further than [limit], as if the file ended there. */
+internal class BlockReader(file: File, limit: Long = Long.MAX_VALUE) : Closeable {
+    private val size = minOf(file.length(), limit)
     private val input = DataInputStream(file.inputStream().buffered(64 * 1024))
 
     /** Where the last good block ended. */

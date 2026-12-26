@@ -60,6 +60,9 @@ internal class LogScan(val info: PictureInfo, val baseline: Int) {
     val activeAt = HashMap<Int, List<Int>>()
     var linesOnTop = info.linesOnTop
     val offsets = ArrayList<Long>()
+
+    /** How long each action took a child, in milliseconds. 0 if it isn't a stroke. */
+    val durations = ArrayList<Int>()
 }
 
 /**
@@ -117,9 +120,9 @@ internal class PictureFiles(folder: File) {
 
     /**
      * Reads a log. [canPaint] says if this app knows an action's tool, pattern and version.
-     * For each of the [paints] it also notes what was on the page at that point.
+     * For each of the [paints] it also notes what was on the page at that point. It ignores what comes after [limit].
      */
-    fun scanLog(baseline: Int, paints: List<Int>, canPaint: (Action) -> Boolean): LogScan = BlockReader(log(baseline)).use { file ->
+    fun scanLog(baseline: Int, paints: List<Int>, limit: Long = Long.MAX_VALUE, canPaint: (Action) -> Boolean): LogScan = BlockReader(log(baseline), limit).use { file ->
         val scan = LogScan(readStart(file, LOG_MARK, baseline).first, baseline)
         val timeline = Timeline()
         try {
@@ -132,6 +135,7 @@ internal class PictureFiles(folder: File) {
                 if (!timeline.add(number, action)) throw DamagedException("Action $number can't be undone or redone here")
                 if (action is Action.LinesOnTop) scan.linesOnTop = action.on
                 scan.offsets += scan.length
+                scan.durations += (action as? Action.Stroke)?.times?.last() ?: 0
                 scan.last = number
             }
         } catch (_: CutShortException) {
@@ -146,15 +150,15 @@ internal class PictureFiles(folder: File) {
     /** Reads actions one by one, so that a long log needs little memory. */
     fun readActions(scan: LogScan, numbers: List<Int>, use: (Action) -> Unit) {
         if (numbers.isEmpty()) return
-        RandomAccessFile(log(scan.baseline), "r").use { file ->
-            for (number in numbers) {
-                file.seek(scan.offsets[number - scan.baseline - 1])
-                val bytes = ByteArray(file.readInt())
-                file.readInt() // The scan has checked it.
-                file.readFully(bytes)
-                use(Action.read(bytes).second)
-            }
-        }
+        RandomAccessFile(log(scan.baseline), "r").use { file -> for (number in numbers) use(readAction(file, scan, number)) }
+    }
+
+    fun readAction(file: RandomAccessFile, scan: LogScan, number: Int): Action {
+        file.seek(scan.offsets[number - scan.baseline - 1])
+        val bytes = ByteArray(file.readInt())
+        file.readInt() // The scan has checked it.
+        file.readFully(bytes)
+        return Action.read(bytes).second
     }
 
     /** From the newest file that can still say it. Null if this isn't a picture. */

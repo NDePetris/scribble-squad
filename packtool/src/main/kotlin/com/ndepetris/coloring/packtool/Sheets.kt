@@ -24,6 +24,9 @@ class Sheet(val name: String, private val file: File, private val pdfPage: Int?)
     /** Optional settings live next to the sheet, in a file with the sheet's name plus ".properties". */
     val settingsFile = File(file.parentFile, "${name.substringAfterLast('/')}.properties")
 
+    /** What a person has written down about the sheet. */
+    val notes by lazy { readProperties(settingsFile) }
+
     fun read(): GrayImage {
         val image = readImage()
         // One row at a time, so a big image isn't held in memory a third time.
@@ -79,13 +82,20 @@ fun findSheets(folder: File): List<Sheet> = folder.walkTopDown()
     }
     .toList()
 
+/** Not settings, but notes for making packs. Where a sheet comes from and what it may be used for stays on the computer. */
+private val NOTES = setOf("id", "title", "approved", "source", "rights")
+
+fun readProperties(file: File): Map<String, String> {
+    if (!file.exists()) return emptyMap()
+    val values = Properties().apply { file.reader().use { load(it) } }
+    return values.stringPropertyNames().associateWith { values.getProperty(it).trim() }
+}
+
 /** Reads settings such as `gapBridge=8` or `crop=0,0,0,6` (left, top, right, bottom, in percent). */
 fun readSettings(file: File): SheetSettings {
-    if (!file.exists()) return SheetSettings()
-    val values = Properties().apply { file.reader().use { load(it) } }
     var settings = SheetSettings()
-    for (key in values.stringPropertyNames()) {
-        val value = values.getProperty(key).trim()
+    for ((key, value) in readProperties(file)) {
+        if (key in NOTES) continue
         fun number(text: String = value) = text.trim().toIntOrNull() ?: error("$key must be a whole number, not \"$text\"")
         settings = when (key) {
             "lineDarkness" -> settings.copy(lineDarkness = number())

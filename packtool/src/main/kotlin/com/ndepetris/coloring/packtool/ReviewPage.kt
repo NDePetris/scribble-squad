@@ -19,7 +19,12 @@ class Reviewed(
     val original: GrayImage? = null,
     val page: ColorablePage? = null,
     val problem: String? = null,
-)
+    val digest: String? = null,
+    /** A person has approved exactly this result. */
+    val isApproved: Boolean = false,
+) {
+    val status get() = "Review code ${digest?.take(CODE_LENGTH)}, " + if (isApproved) "approved" else "not approved"
+}
 
 /** Long edge of the small picture that shows what trimming cut off. */
 const val WHOLE_SHEET_SIZE = 700
@@ -47,7 +52,7 @@ private fun section(sheet: Reviewed): String {
     val page = sheet.page ?: return "<section>$title<p class=\"warning\">Not processed: ${escape(sheet.problem ?: "unknown reason")}</p></section>\n"
     val warnings = page.warnings.joinToString("") { "<p class=\"warning\">${escape(it)}</p>" }
     val facts = "${page.sectionCount} sections, ${page.width} x ${page.height}. Biggest ${percent(page.largestShare)}, " +
-        "solid black ${percent(page.solidBlackShare)}. ${describe(sheet.settings!!)}"
+        "solid black ${percent(page.solidBlackShare)}. ${sheet.status}. ${describe(sheet.settings!!)}"
     return """
         <section>$title$warnings<p>${escape(facts)}</p>
         <canvas data-width="${page.width}" data-height="${page.height}" data-count="${page.sectionCount}"

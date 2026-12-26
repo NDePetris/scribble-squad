@@ -30,6 +30,7 @@ class PictureStoreTest {
         thread.shutdownNow()
         thread.awaitTermination(10, TimeUnit.SECONDS)
         root.deleteRecursively()
+        File("${root.path}-trash").deleteRecursively()
     }
 
     /** Storage that can break at any single step. */
@@ -42,6 +43,9 @@ class PictureStoreTest {
         /** From this step on, the app is dead. */
         var crashAt = -1
         var isFull = false
+        var refusesWrites = false
+        var refusesSync = false
+        var refusesToDelete = ""
         val isDead get() = crashAt in 1..steps
 
         /** What an empty battery can't take away. */
@@ -58,7 +62,7 @@ class PictureStoreTest {
         private fun fail(): Nothing = throw IOException("step $steps")
 
         override fun write(file: RandomAccessFile, bytes: ByteArray) {
-            if (!step()) {
+            if (!step() || refusesWrites) {
                 super.write(file, bytes.copyOf(bytes.size / 2))
                 fail()
             }
@@ -66,10 +70,10 @@ class PictureStoreTest {
         }
 
         /** Fails after doing the work, which is the trickier case: the bytes may be there or not. */
-        override fun sync(file: RandomAccessFile) = if (step()) super.sync(file) else fail()
+        override fun sync(file: RandomAccessFile) = if (step() && !refusesSync) super.sync(file) else fail()
         override fun cut(file: RandomAccessFile, length: Long) = if (step()) super.cut(file, length) else fail()
         override fun rename(from: File, to: File) = if (step()) super.rename(from, to) else fail()
-        override fun delete(file: File) = if (step()) super.delete(file) else fail()
+        override fun delete(file: File) = if (step() && (refusesToDelete.isEmpty() || refusesToDelete !in file.name)) super.delete(file) else fail()
     }
 
     private fun store(disk: Disk = Disk()) = PictureStore(root, thread, disk) { it !is Action.Stroke || it.version == 1 }
@@ -828,6 +832,265 @@ class PictureStoreTest {
         assertTrue(Action.write(1, stroke(1, points = Action.MOST_POINTS)).size <= Action.MOST_BYTES)
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, 1e30f)) {
             assertFailsWith<DamagedException> { Action.read(Action.write(1, Action.Fill(1, bad, 0f, 0, 0))) }
+        }
+    }
+
+    private fun contents() = root.walk().filter { it.isFile }.associate { it to it.readBytes().toList() }
+    private val trash = File("${root.path}-trash")
+
+    /** The paint at the end, and the one that replaying every step gives. */
+    private fun Artwork.paints(): Pair<Int, Int> {
+        fun number(tiles: List<PaintTile>) = tiles.singleOrNull()?.let { tile -> ByteBuffer.wrap(ByteArray(PaintTile.BYTES).also(tile::read)).getInt() } ?: 0
+        fun Int.then(action: Action) = this * 31 + if (action is Action.Stroke) action.color else (action as Action.Fill).color
+        var end = number(tiles)
+        finish { end = end.then(it) }
+        var replayed = number(start)
+        for (i in 0 until steps) replayed = replayed.then(step(i))
+        return end to replayed
+    }
+
+    @Test
+    fun `a replay skips undone steps, ends on the picture and changes no file`() {
+        val store = store()
+        val canvas = Canvas(store.startNew(sheet))
+        canvas.session()
+        canvas.saver.close()
+        settle()
+        val before = contents()
+        val artwork = onThread { store.artwork(store.pictures().single())!! }
+        assertEquals(canvas.paint to canvas.paint, artwork.paints())
+        assertEquals(4, artwork.steps, "1, 4, 5 and 6")
+        assertEquals(listOf(true, false), artwork.durations.map { it == 0 }.distinct().sortedDescending())
+        assertFalse(artwork.info.linesOnTop)
+        assertEquals(before, contents())
+        // It was read at one moment, so nothing that happens later reaches it.
+        val again = onThread { Canvas(store.open(store.pictures().single(), sheet)!!) }
+        repeat(20) { again.paint() }
+        again.save()
+        waitUntilSafe(again)
+        again.saver.close()
+        settle()
+        val id = again.picture.folder.name
+        assertTrue(onThread { store.moveToTrash(id) })
+        assertEquals(PictureStore.Deleted.YES, onThread { store.deleteForever(id) })
+        assertEquals(canvas.paint to canvas.paint, artwork.paints())
+        artwork.close()
+        assertFailsWith<IOException> { artwork.step(0) }
+    }
+
+    @Test
+    fun `a replay and a photo have what storage still refuses`() {
+        val disk = ShakyDisk()
+        val store = store(disk)
+        val canvas = Canvas(store.startNew(sheet))
+        canvas.saver.firstRetryMs = 60_000
+        canvas.paint(1)
+        canvas.save()
+        settle()
+        disk.isFull = true
+        canvas.paint(2)
+        canvas.saver.close(listOf(PaintTile(0, ByteArray(PaintTile.BYTES).also { ByteBuffer.wrap(it).putInt(canvas.paint) })))
+        settle()
+        val artwork = onThread { store.artwork(store.pictures().single())!! }
+        assertEquals(canvas.paint, artwork.paints().first)
+        assertEquals(1, artwork.steps, "the second is only in the paint")
+    }
+
+    @Test
+    fun `a replay doesn't read what a failed save writes again`() {
+        val disk = ShakyDisk()
+        val store = store(disk)
+        val canvas = Canvas(store.startNew(sheet))
+        canvas.saver.firstRetryMs = 60_000
+        repeat(3) { canvas.paint() }
+        settle()
+        val log = PictureFiles(canvas.picture.folder).log(0)
+        val sure = log.length()
+        val surePaint = canvas.paint
+        disk.refusesSync = true
+        repeat(2) { canvas.paint() }
+        canvas.saver.close(listOf(PaintTile(0, ByteArray(PaintTile.BYTES).also { ByteBuffer.wrap(it).putInt(canvas.paint) })))
+        settle()
+        val longer = log.length()
+        assertTrue(longer > sure, "whole actions are in the file, but nobody knows if they last")
+        onThread { store.artwork(store.pictures().single())!! }.use { artwork ->
+            assertEquals(longer, log.length())
+            assertEquals(3, artwork.steps)
+            disk.refusesWrites = true
+            onThread { canvas.saver.work() } // Cuts the end off, and then writes only a part of it.
+            assertTrue(log.length() in sure until longer)
+            assertEquals(canvas.paint to surePaint, artwork.paints(), "the finished picture is from memory")
+        }
+        disk.refusesWrites = false
+        disk.refusesSync = false
+        onThread { canvas.saver.work() }
+        assertEquals(canvas.paint, reopen().paint)
+    }
+
+    @Test
+    fun `a replay starts from saved paint if the log does`() {
+        val store = store()
+        val canvas = Canvas(store.startNew(sheet))
+        canvas.saver.mostWaitingBytes = 0
+        canvas.paint(1)
+        canvas.save()
+        waitUntilSafe(canvas)
+        canvas.saver.mostWaitingBytes = 1_000_000
+        repeat(3) { canvas.paint() }
+        canvas.saver.close()
+        settle()
+        val entry = onThread { store.pictures().single() }
+        onThread { store.artwork(entry)!! }.use {
+            assertEquals(3, it.steps)
+            assertEquals(canvas.paint to canvas.paint, it.paints())
+        }
+        // Without that paint there is no way to show how it was made, but maybe still the picture.
+        val files = PictureFiles(canvas.picture.folder)
+        flip(files.paint(1), 200)
+        val before = contents()
+        onThread { store.artwork(entry) }?.use { assertEquals(0, it.steps) }
+        assertEquals(before, contents())
+    }
+
+    @Test
+    fun `a damaged or newer log still gives the finished picture`() {
+        val store = store()
+        val canvas = Canvas(store.startNew(sheet))
+        repeat(3) { canvas.paint() }
+        settle()
+        val length = PictureFiles(canvas.picture.folder).log(0).length()
+        val half = canvas.paint
+        val newer = stroke(5, version = 2)
+        canvas.saver.painted(newer)
+        canvas.paint = canvas.paint * 31 + 5
+        canvas.save()
+        canvas.saver.close()
+        settle()
+        val entry = onThread { store.pictures().single() }
+        onThread { store.artwork(entry)!! }.use { assertEquals(canvas.paint to half, it.paints()) }
+        flip(PictureFiles(canvas.picture.folder).log(0), length.toInt() - 5)
+        onThread { store.artwork(entry)!! }.use {
+            assertEquals(canvas.paint, it.paints().first)
+            assertEquals(2, it.steps)
+        }
+        PictureFiles(canvas.picture.folder).log(0).delete()
+        onThread { store.artwork(entry)!! }.use { assertEquals(canvas.paint to 0, it.paints()) }
+    }
+
+    private fun PictureStore.trashOne(): Canvas = Canvas(startNew(sheet)).also {
+        it.paint()
+        it.save()
+        it.saver.close()
+        settle()
+        assertTrue(onThread { moveToTrash(it.picture.folder.name) })
+    }
+
+    @Test
+    fun `only pictures in the trash can be deleted, and only those`() {
+        val store = store()
+        val gone = store.trashOne()
+        val back = store.trashOne()
+        val kept = Canvas(store.startNew(sheet)).apply { paint(); saver.close() }
+        settle()
+        assertEquals(2, onThread { store.trashed() }.size)
+        val id = back.picture.folder.name
+        assertTrue(onThread { store.putBack(id) })
+        val before = contents()
+        // The parent asked while the picture was being put back.
+        assertEquals(PictureStore.Deleted.NOT_IN_TRASH, onThread { store.deleteForever(id) })
+        for (odd in listOf("", ".", "..", "../${root.name}", "../${root.name}/$id", "/tmp", kept.picture.folder.name)) {
+            assertEquals(PictureStore.Deleted.NOT_IN_TRASH, onThread { store.deleteForever(odd) }, odd)
+        }
+        val link = Files.createSymbolicLink(File(trash, "link").toPath(), File(root, id).toPath()).toFile()
+        assertEquals(PictureStore.Deleted.NOT_IN_TRASH, onThread { store.deleteForever("link") })
+        link.delete()
+        assertEquals(before, contents())
+        assertEquals(listOf(gone.picture.folder.name), onThread { store.space() }.trashed)
+        assertTrue(onThread { store.space() }.trashBytes > 0)
+        assertEquals(listOf(PictureStore.Deleted.YES), onThread { store.emptyTrash(store.space().trashed) })
+        assertFalse(onThread { store.putBack(gone.picture.folder.name) })
+        assertEquals(emptyList(), trash.list()!!.toList())
+        assertEquals(before, contents())
+        assertEquals(0L, onThread { store.space() }.trashBytes)
+    }
+
+    @Test
+    fun `emptying the trash skips a picture that is still being saved, and doesn't come back for it`() {
+        val disk = ShakyDisk()
+        val store = store(disk)
+        val done = store.trashOne()
+        val busy = Canvas(store.startNew(sheet))
+        busy.saver.firstRetryMs = 60_000
+        busy.paint()
+        settle()
+        disk.isFull = true
+        busy.paint()
+        busy.save()
+        busy.saver.close()
+        settle()
+        // Moving and deleting work again, but writing doesn't.
+        disk.isFull = false
+        disk.refusesWrites = true
+        val id = busy.picture.folder.name
+        assertTrue(onThread { store.moveToTrash(id) })
+        assertEquals(PictureStore.Deleted.BUSY, onThread { store.deleteForever(id) })
+        // The parent sees one picture and confirms. Meanwhile the other is saved, and could be deleted too.
+        val confirmed = onThread { store.space() }.trashed
+        assertEquals(listOf(done.picture.folder.name), confirmed)
+        assertEquals(PictureStore.Deleted.BUSY, onThread { store.emptyTrash(listOf(id)) }.single())
+        disk.refusesWrites = false
+        onThread { busy.saver.work() }
+        settle()
+        assertEquals(2, onThread { store.space() }.trashed.size)
+        assertEquals(listOf(PictureStore.Deleted.YES), onThread { store.emptyTrash(confirmed) })
+        assertEquals(listOf(id), trash.list()!!.toList())
+        assertFalse(done.picture.folder.exists())
+        assertTrue(onThread { store.putBack(id) })
+        assertEquals(busy.paint, reopen().paint)
+    }
+
+    @Test
+    fun `files that storage keeps don't count as deleted`() {
+        val disk = ShakyDisk()
+        val store = store(disk)
+        store.trashOne()
+        val before = onThread { store.space() }
+        disk.refusesToDelete = "paint-"
+        assertEquals(listOf(PictureStore.Deleted.INCOMPLETE), onThread { store.emptyTrash(before.trashed) })
+        val after = onThread { store.space() }
+        assertEquals(emptyList(), after.trashed)
+        assertTrue(after.trashBytes in 1 until before.trashBytes, "only what is really gone was freed")
+        assertEquals(listOf(PictureStore.Deleted.INCOMPLETE), onThread { store.emptyTrash(emptyList()) })
+        disk.refusesToDelete = ""
+        assertEquals(listOf(PictureStore.Deleted.YES), onThread { store.emptyTrash(emptyList()) })
+        assertEquals(0L, onThread { store.space() }.trashBytes)
+    }
+
+    @Test
+    fun `a late preview doesn't bring a deleted picture back`() {
+        val store = store()
+        store.trashOne()
+        val entry = onThread { store.trashed().single() }
+        assertNotNull(store.readPaint(entry))
+        assertEquals(PictureStore.Deleted.YES, onThread { store.deleteForever(entry.id) })
+        onThread { store.savePreview(entry, ByteArray(10)) }
+        assertEquals(emptyList(), trash.list()!!.toList())
+        assertNull(store.readPaint(entry))
+    }
+
+    @Test
+    fun `a crash while deleting leaves a whole picture or none`() {
+        for (crash in 1..8) {
+            val disk = ShakyDisk()
+            val store = store(disk)
+            store.trashOne()
+            disk.crashAt = disk.steps + crash
+            onThread { store.emptyTrash(store.space().trashed) }
+            val next = store()
+            val left = onThread { next.trashed() }
+            assertTrue(left.size == if (crash == 1) 1 else 0, "after step $crash")
+            onThread { next.emptyTrash(next.space().trashed) }
+            assertEquals(emptyList(), trash.list()!!.toList(), "after step $crash")
         }
     }
 }

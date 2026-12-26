@@ -1,10 +1,10 @@
 package com.ndepetris.coloring
 
-import android.app.AlertDialog
-import android.content.Intent
+import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.Color
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -12,32 +12,37 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.ndepetris.coloring.core.PictureStore
 
-/** The picture colored last, then other recent ones, then the packs. */
+/** The picture colored last, then the packs, then other recent pictures. */
 class HomeScreen(main: MainActivity) : Screen(main) {
     private val content = LinearLayout(main).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(8), dp(18), dp(24))
     }
     override val view = ScrollView(main).apply { addView(content) }
+    private val header = header() // Stays, so that holding the gear works while the rest is built anew.
     private var pictures = emptyList<PictureStore.Entry>()
+    private var shownPacks: List<Pack>? = null
 
-    override fun refresh() = main.load({ main.store.pictures() }) { found ->
-        pictures = found.filter { it.info.sheet.id in main.pages }
-        build()
+    override fun refresh() {
+        if (shownPacks != null && shownPacks != main.visiblePacks) build() // A parent just hid a pack, so it goes at once.
+        main.load({ main.store.pictures() }) { found ->
+            pictures = found.filter { it.info.sheet.id in main.pages }
+            build()
+        }
     }
 
     override fun turn() = build()
 
     private fun build() = content.run {
-        removeAllViews()
-        addView(header())
+        if (childCount == 0) addView(header) else removeViews(1, childCount - 1)
+        shownPacks = main.visiblePacks
         val latest = pictures.firstOrNull()
         if (latest == null) addView(welcome()) else addView(keepColoring(latest))
+        if (latest == null || !isWide) addView(packs())
         if (pictures.size > 1) {
-            addTitle("Other pictures")
+            addTitle("Saved pictures")
             addView(shelf(pictures.drop(1).take(MOST_RECENT).map(::pictureCard)))
         }
-        if (latest == null || !isWide) addView(packs())
     }
 
     private val isWide get() = main.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -45,31 +50,32 @@ class HomeScreen(main: MainActivity) : Screen(main) {
     private fun packs() = LinearLayout(main).apply {
         orientation = LinearLayout.VERTICAL
         clipToPadding = false
-        addTitle("Coloring packs")
-        addView(shelf(main.packs.map(::packCard)))
+        val packs = main.visiblePacks
+        if (packs.isNotEmpty()) {
+            addTitle("Coloring packs")
+            addView(shelf(packs.map(::packCard)))
+        }
     }
 
     private fun header() = main.row(
         main.words("Scribble Squad", 30f).apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) },
-        // For the tablet tests only. It goes away once both Fire tablets pass.
-        main.words(if (main.isTesting) "Test: on" else "Test", 12f, heavy = false).apply {
-            gravity = Gravity.CENTER
-            alpha = 0.7f
-            layoutParams = LinearLayout.LayoutParams(dp(64), dp(48))
-            setOnClickListener { chooseTest() }
-        },
+        gear(),
     )
 
-    private fun chooseTest() {
-        val numbers = if (main.isTesting) "Hide the numbers while coloring" else "Show the numbers while coloring"
-        AlertDialog.Builder(main).setTitle("Test").setItems(arrayOf(numbers, "Tablet check")) { _, which ->
-            if (which == 0) {
-                main.isTesting = !main.isTesting
-                build()
-            } else {
-                main.startActivity(Intent(main, CheckActivity::class.java))
+    /** For parents. A quick tap only says how, and a child who tries still needs the PIN. */
+    @SuppressLint("ClickableViewAccessibility") // A tap does what it should for everyone.
+    private fun gear(): View {
+        val button = main.iconButton("For parents", R.drawable.ic_gear, PAPER) { main.say("Grown-ups: hold the gear for two seconds.") }
+        val enter = Runnable { main.show(PinScreen(main)) }
+        button.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> button.postDelayed(enter, HOLD_MS)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> button.removeCallbacks(enter)
             }
-        }.show()
+            false
+        }
+        button.layoutParams = LinearLayout.LayoutParams(main.dp(56), main.dp(56))
+        return button
     }
 
     private fun welcome() = main.words("Pick a sheet and start coloring!", 20f, heavy = false).apply { setPadding(0, content.dp(12), 0, 0) }
@@ -143,5 +149,6 @@ class HomeScreen(main: MainActivity) : Screen(main) {
 
     private companion object {
         const val MOST_RECENT = 8
+        const val HOLD_MS = 2000L
     }
 }

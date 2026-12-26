@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -85,9 +84,6 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     /** True when a stroke has changed since the last frame. */
     private var strokeChanged = false
 
-    private val paper = Paint().apply { color = Color.WHITE }
-    private val ink = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
-
     init {
         require(lines.width == painting.sections.width && lines.height == painting.sections.height) { "The lines and sections don't match" }
         lines.setHasMipMap(true) // Keeps thin lines smooth when the page is shown small.
@@ -100,10 +96,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         canvas.translate(position.left, position.top)
         canvas.scale(position.scale, position.scale)
         canvas.clipRect(0, 0, lines.width, lines.height)
-        canvas.drawRect(0f, 0f, lines.width.toFloat(), lines.height.toFloat(), paper)
-        if (!linesOnTop) canvas.drawBitmap(lines, 0f, 0f, ink)
-        painting.drawOn(canvas)
-        if (linesOnTop) canvas.drawBitmap(lines, 0f, 0f, ink)
+        painting.drawPage(canvas, lines, linesOnTop)
         speed.drew(System.nanoTime(), strokeChanged)
         strokeChanged = false
     }
@@ -225,10 +218,11 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         invalidate()
     }
 
-    private companion object {
+    companion object {
+        /** What the page lies on. */
         val DESK = Color.rgb(222, 224, 230)
 
         /** About an inch. A child's fingertip is less than half of that. */
-        const val PALM_DP = 160
+        private const val PALM_DP = 160
     }
 }

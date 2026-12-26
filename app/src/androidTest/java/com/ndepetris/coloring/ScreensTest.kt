@@ -41,7 +41,7 @@ class ScreensTest {
         assertEquals(0, app.onScreen { blank.saver!!.completed })
         app.tapPage(blank, y = 0.3f)
         app.onScreen { app.main.back() }
-        app.tap("See All 2")
+        app.tap("Gallery")
         app.waitFor("both pictures") { app.find("Castle Hill, Today") }
         val both = pictures()
         assertEquals(2, both.size)
@@ -52,7 +52,7 @@ class ScreensTest {
         app.tap("Keep Coloring")
         app.waitForColoring()
         app.tap("Home")
-        app.waitFor("Home") { app.find("Other pictures") }
+        app.waitFor("Home") { app.find("Saved pictures") }
         assertEquals("opening a picture and leaving changes nothing", both.map { it.revision }, pictures().map { it.revision })
     }
 

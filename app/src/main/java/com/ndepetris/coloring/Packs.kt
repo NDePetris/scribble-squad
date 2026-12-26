@@ -3,8 +3,10 @@ package com.ndepetris.coloring
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.Sheet
+import com.ndepetris.coloring.core.SheetProcessor
 import org.json.JSONObject
 
 /** One sheet of a pack. Its files are in a folder named like the last part of [id]. */
@@ -31,17 +33,40 @@ class Page(val id: String, val title: String, val width: Int, val height: Int, p
     fun sheet(sections: SectionMap) = Sheet(id, 1, width, height, sections.checksum)
 }
 
-class Pack(val title: String, val pages: List<Page>)
+/**
+ * A retired pack was in an earlier version of the app. Children don't see it anymore, but its sheets stay, because
+ * pictures need them.
+ */
+class Pack(val id: String, val title: String, val isRetired: Boolean, val pages: List<Page>)
 
-/** The packs inside the app. SPEC.md describes `pack.json`. */
-fun loadPacks(assets: AssetManager): List<Pack> = assets.list("packs").orEmpty().map { name ->
-    val pack = JSONObject(assets.open("packs/$name/pack.json").reader().use { it.readText() })
+/**
+ * The packs inside the app. SPEC.md describes `pack.json`. The pack tool refuses to release a damaged one. If one gets
+ * here all the same, only its own sheets are missing, and the parent area names it once a picture needs it.
+ */
+fun loadPacks(assets: AssetManager): List<Pack> = assets.list("packs").orEmpty().mapNotNull { name ->
+    try {
+        readPack(name, assets.open("packs/$name/pack.json").reader().use { it.readText() }, assets)
+    } catch (e: Exception) { // Also an IllegalArgumentException, or whatever else a damaged file leads to.
+        null.also { Log.e("ScribbleSquad", "The pack $name can't be read", e) }
+    }
+}
+
+internal fun readPack(name: String, json: String, assets: AssetManager): Pack {
+    val pack = JSONObject(json)
+    require(pack.getInt("format") == 1) { "It is from a newer version" }
+    require(pack.getString("id") == name) { "It doesn't fit its folder" }
     val pages = pack.getJSONArray("pages")
-    Pack(
+    return Pack(
+        name,
         pack.getString("title"),
+        pack.optBoolean("retired"),
         List(pages.length()) { i ->
             val page = pages.getJSONObject(i)
-            Page(page.getString("id"), page.getString("title"), page.getInt("width"), page.getInt("height"), assets)
+            val sizes = 1..SheetProcessor.LONG_EDGE
+            Page(page.getString("id"), page.getString("title"), page.getInt("width"), page.getInt("height"), assets).also {
+                // A page of another pack would take the place of the real one.
+                require(it.id.startsWith("$name/") && it.width in sizes && it.height in sizes) { "${it.id} is damaged" }
+            }
         },
     )
 }

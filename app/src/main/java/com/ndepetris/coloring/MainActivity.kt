@@ -16,6 +16,11 @@ import com.ndepetris.coloring.core.PictureSaver
 import com.ndepetris.coloring.core.PictureStore
 import com.ndepetris.coloring.core.Sheet
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.CancellationException
+import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledThreadPoolExecutor
 
 /** One of the app's screens. Leaving it with Back throws it away. */
@@ -29,6 +34,9 @@ abstract class Screen(protected val main: MainActivity) {
     open fun pause() {}
     open fun close() {}
     open fun turn() {}
+
+    /** Closes when the app goes to the background, so that a child can't find it open. */
+    open val isForParents get() = false
 }
 
 /**
@@ -50,17 +58,21 @@ class MainActivity : Activity() {
     private val troubled = HashSet<PictureSaver>()
 
     /** Changes when the child opens something else or goes back, so that a picture that loads too late is dropped. */
-    private var opening: Any? = null
+    @Volatile private var opening: Any? = null
 
+    /** The last replay that started to load. */
+    private var openingReplay: Any? = null
+
+    val settings by lazy { Settings(this) }
+
+    /** All packs, also those that children don't see. */
     val packs by lazy { loadPacks(assets) }
+    val visiblePacks get() = packs.filter { !it.isRetired && it.id !in settings.hiddenPacks }
+
+    /** All sheets. A picture can be opened even if its pack is hidden or retired. */
     val pages by lazy { packs.flatMap { it.pages }.associateBy { it.id } }
     val store get() = store(this)
     val previews get() = previews(this)
-
-    /** Shows the numbers for the tablet test while coloring. It lasts, because one of the tests restarts the app. */
-    var isTesting
-        get() = getPreferences(MODE_PRIVATE).getBoolean("testing", false)
-        set(value) = getPreferences(MODE_PRIVATE).edit().putBoolean("testing", value).apply()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,6 +150,13 @@ class MainActivity : Activity() {
         handler.post { if (!isDestroyed) result.onSuccess(show) }
     }
 
+    /** Whether a child can start a new picture on it. */
+    fun canStart(page: Page) = visiblePacks.any { page in it.pages }
+
+    fun startNew(page: Page) {
+        if (canStart(page)) open(page) { startNew(it) }
+    }
+
     /** Opens a picture of [page] to color. [find] runs on the saving thread. */
     fun open(page: Page, find: PictureStore.(Sheet) -> Picture?) {
         if (opening != null) return // The second tap of a double tap.
@@ -174,6 +193,86 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Plays how a picture was made. */
+    fun play(picture: PictureStore.Entry) {
+        if (opening != null) return
+        val turn = Any()
+        opening = turn
+        openingReplay = turn
+        handler.postDelayed({ if (opening == turn) wait.visibility = View.VISIBLE }, 150)
+        look(picture, { it }, isWanted = { opening == turn }) { result ->
+            if (isDestroyed || opening != turn) {
+                result.onSuccess { it.artwork.close() }
+            } else {
+                cancelOpening()
+                result.onSuccess { show(ReplayScreen(this, it)) }.onFailure { say("This picture can't be played right now.") }
+            }
+        }
+    }
+
+    /** Waits for the answer about permission. Only Android 9 asks. */
+    private var photoToSave: PictureStore.Entry? = null
+    private var isSavingPhoto = false
+
+    fun savePhoto(picture: PictureStore.Entry) {
+        if (isSavingPhoto || photoToSave != null) return
+        if (Photos.needsPermission(this)) {
+            photoToSave = picture
+            requestPermissions(Photos.PERMISSIONS, PHOTO_REQUEST)
+            return
+        }
+        isSavingPhoto = true
+        say("Saving to Photos\u2026")
+        val title = pages.getValue(picture.info.sheet.id).title
+        val name = title + SimpleDateFormat(" yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date())
+        look(picture, { it.artwork.use { _ -> Photos.save(applicationContext, name, Photos.write(Photos.draw(it))) } }) { result ->
+            isSavingPhoto = false
+            // The reason matters only on the tablet test, which finds out if a child's profile allows this at all.
+            val reason = result.exceptionOrNull()?.takeIf { settings.isTesting }?.let { " ($it)" }.orEmpty()
+            if (!isDestroyed) say(if (result.isSuccess) "Saved to Photos" else "That didn't work. Your picture is still here.$reason")
+        }
+    }
+
+    override fun onRequestPermissionsResult(request: Int, permissions: Array<out String>, results: IntArray) {
+        val picture = photoToSave ?: return
+        photoToSave = null
+        when {
+            results.isEmpty() -> Unit // The question was interrupted.
+            Photos.needsPermission(this) -> say("Ask a grown-up to let Scribble Squad use Photos.")
+            else -> savePhoto(picture)
+        }
+    }
+
+    /**
+     * Reads a picture to look at it. The saving thread only finds the files, or paint that is still in memory, and
+     * never waits for storage that fails. The rest happens on another thread, so saving can go on. Once it isn't
+     * [isWanted] anymore, nothing more is loaded.
+     */
+    private fun <T> look(picture: PictureStore.Entry, use: (ShownPicture) -> T, isWanted: () -> Boolean = { true }, then: (Result<T>) -> Unit) {
+        val page = pages.getValue(picture.info.sheet.id)
+        val store = store
+        fun finish(result: Result<T>) {
+            result.onFailure { if (it !is CancellationException) Log.e("ScribbleSquad", "A picture can't be shown", it) }
+            handler.post { then(result) }
+        }
+        fun checkWanted() {
+            if (!isWanted()) throw CancellationException()
+        }
+        savingThread.execute {
+            val artwork = runCatching { checkWanted(); checkNotNull(store.artwork(picture)) { "Nothing can be read" } }.getOrElse { return@execute finish(Result.failure(it)) }
+            lookingThread.execute {
+                val result = runCatching {
+                    checkWanted()
+                    val sections = page.loadSections()
+                    check(page.sheet(sections) == artwork.info.sheet) { "The sheet has changed" }
+                    use(ShownPicture(page, artwork, Painting(sections, mostUndoBytes = 0), page.loadLines()))
+                }
+                if (result.isFailure) artwork.close()
+                finish(result)
+            }
+        }
+    }
+
     /** Called on the saving thread. */
     fun report(saver: PictureSaver, isTrouble: Boolean) {
         handler.post {
@@ -182,7 +281,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Nothing is deleted. After [UNDO_MS], only the parent area of step 6 can bring the picture back. */
+    /** Nothing is deleted. After [UNDO_MS], only the parent area can bring the picture back. */
     fun trash(picture: PictureStore.Entry) {
         if (opening != null) return // It may be this very picture.
         load({ store.moveToTrash(picture.id) }) { isDone ->
@@ -197,7 +296,7 @@ class MainActivity : Activity() {
     }
 
     /** A short message, with a button if there is something to do about it. */
-    private fun say(text: String, button: String? = null, action: () -> Unit = {}) {
+    fun say(text: String, button: String? = null, action: () -> Unit = {}) {
         message.removeAllViews()
         message.addView(words(text, 16f, heavy = false).apply { setTextColor(Color.WHITE); setPadding(0, dp(12), dp(12), dp(12)) })
         if (button != null) {
@@ -220,7 +319,9 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        if (opening != null && opening == openingReplay) cancelOpening() // Nobody is watching.
         screen.pause()
+        if (screens.any { it.isForParents }) goHome()
     }
 
     /** Pictures may have been saved or yesterday may have become today. */
@@ -248,6 +349,10 @@ class MainActivity : Activity() {
 
         /** Shared by the whole app and kept while it runs, because a picture may still be saving after its screen is gone. */
         val savingThread = ScheduledThreadPoolExecutor(1)
+
+        /** Loads and draws whole pictures for replays and photos. */
+        internal val lookingThread = Executors.newSingleThreadExecutor()
+        private const val PHOTO_REQUEST = 1
         private var store: PictureStore? = null
         private var previews: Previews? = null
 

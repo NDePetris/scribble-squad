@@ -6,7 +6,6 @@ import android.util.Log
 import com.ndepetris.coloring.core.Artwork
 import com.ndepetris.coloring.core.ReplayTiming
 import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** A picture that was read to look at it: what to paint, and the blank page to paint it on. */
@@ -23,12 +22,21 @@ class Replayer(private val picture: ShownPicture, private val show: (Bitmap) -> 
     private val free = LinkedBlockingQueue<Bitmap>()
     @Volatile private var isStopped = false
 
+    /** For the tablet test: how long the strokes and then everything took, in milliseconds, and how many frames were made. */
+    @Volatile var strokesMs = 0L
+        private set
+    @Volatile var totalMs = 0L
+        private set
+    @Volatile var made = 0
+        private set
+    val freeFrames get() = free.size
+
     /** Null when nothing is playing. */
     private var player: Thread? = null
 
     init {
         val scale = FRAME_HEIGHT.toFloat() / picture.page.height
-        repeat(3) { free += Bitmap.createBitmap((picture.page.width * scale).toInt(), FRAME_HEIGHT, Bitmap.Config.ARGB_8888) }
+        repeat(FRAMES) { free += Bitmap.createBitmap((picture.page.width * scale).toInt(), FRAME_HEIGHT, Bitmap.Config.ARGB_8888) }
     }
 
     /** The screen doesn't need this frame anymore. */
@@ -63,6 +71,9 @@ class Replayer(private val picture: ShownPicture, private val show: (Bitmap) -> 
     }
 
     private fun replay() {
+        val start = System.nanoTime()
+        fun time() = (System.nanoTime() - start) / 1_000_000
+        made = 0
         val timing = ReplayTiming(artwork.durations)
         try {
             painting.show(artwork.start)
@@ -73,6 +84,7 @@ class Replayer(private val picture: ShownPicture, private val show: (Bitmap) -> 
             Log.w("ScribbleSquad", "Part of the replay is missing", e)
         }
         checkStopped()
+        strokesMs = time()
         // The real picture, whatever the replay could show of it.
         painting.show(artwork.tiles)
         artwork.finish {
@@ -80,7 +92,9 @@ class Replayer(private val picture: ShownPicture, private val show: (Bitmap) -> 
             while (!step.finish()) checkStopped()
             checkStopped()
         }
-        draw(free.poll(2, TimeUnit.SECONDS) ?: return)
+        // However late the screen gives a frame back, the last one must not be left out. Leaving ends the wait.
+        draw(free.take())
+        totalMs = time()
     }
 
     private fun play(timing: ReplayTiming) {
@@ -123,12 +137,16 @@ class Replayer(private val picture: ShownPicture, private val show: (Bitmap) -> 
         val scale = frame.height.toFloat() / picture.page.height
         canvas.scale(scale, scale)
         painting.drawPage(canvas, picture.lines, artwork.info.linesOnTop)
+        made++
         show(frame)
     }
 
     companion object {
         /** The long side of a Fire 8 screen. */
         const val FRAME_HEIGHT = 1280
+
+        /** One on the screen, one on its way there, and one to draw on. They are used again and again. */
+        const val FRAMES = 3
         const val FRAME_MS = 33L
         const val MOST_PAINTING_MS = 60L
     }

@@ -4,7 +4,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Debug
+import android.system.Os
 import android.util.Log
+import android.view.View
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ndepetris.coloring.core.Action
 import com.ndepetris.coloring.core.PaintTile
@@ -12,7 +15,9 @@ import com.ndepetris.coloring.core.PictureStore
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -114,6 +119,7 @@ class ReplayTest {
         repeat(2) {
             val seconds = watcher.play()
             Log.i("ReplayTest", "24 actions played in %.1f s with ${watcher.frames} frames".format(seconds))
+            Log.i("ReplayTest", "strokes until %d ms, finished picture after %d ms".format(watcher.replayer.strokesMs, watcher.replayer.totalMs))
             assertTrue("$seconds seconds", seconds > 3)
             assertSame(paint, watcher.picture.painting)
             assertTrue("the last frame is the finished picture", expected.sameAs(watcher.last))
@@ -130,9 +136,47 @@ class ReplayTest {
         val paint = color(InstrumentationRegistry.getArguments().getString("actions", "100").toInt())
         val watcher = Watcher(read())
         val seconds = watcher.play()
+        Log.i("ReplayTest", "strokes until %d ms, finished picture after %d ms".format(watcher.replayer.strokesMs, watcher.replayer.totalMs))
         Log.i("ReplayTest", "${watcher.picture.artwork.steps} steps played in %.1f s with ${watcher.frames} frames".format(seconds))
         assertTrue("$seconds seconds", seconds in 29.0..38.0)
         assertSame(paint, watcher.picture.painting)
+        watcher.replayer.stop()
+    }
+
+    /** The screen may be busy just when the replay ends. */
+    @Test
+    fun theFinishedPictureArrivesEvenIfTheScreenIsSlow() {
+        val paint = color(2)
+        val picture = read()
+        val kept = LinkedBlockingQueue<Bitmap>()
+        val ended = Semaphore(0)
+        val replayer = Replayer(picture, { kept += it }, ended::release)
+        // The screen keeps every frame. A slow computer may need more than one replay to fill them all.
+        do replayer.play() while (ended.tryAcquire(20, TimeUnit.SECONDS))
+        assertEquals("it waits", Replayer.FRAMES, kept.size)
+        replayer.giveBack(kept.take())
+        assertTrue(ended.tryAcquire(20, TimeUnit.SECONDS))
+        assertEquals(Replayer.FRAMES, kept.size)
+        assertSame(paint, picture.painting)
+        val last = kept.last()
+        val expected = Bitmap.createBitmap(last.width, last.height, Bitmap.Config.ARGB_8888)
+        Painting(sections).apply { show(paint) }.drawPage(Canvas(expected).apply { scale(expected.height.toFloat() / sea.height, expected.height.toFloat() / sea.height) }, sea.loadLines(), true)
+        assertTrue(expected.sameAs(last))
+        replayer.stop()
+    }
+
+    @Test
+    fun playingAgainAndAgainNeedsNoMoreMemory() {
+        color(6)
+        val watcher = Watcher(read())
+        val sizes = List(5) {
+            watcher.play()
+            assertEquals("the others are free again", Replayer.FRAMES - 1, watcher.replayer.freeFrames)
+            Runtime.getRuntime().gc()
+            Debug.getNativeHeapAllocatedSize() / 1024 / 1024
+        }
+        Log.i("ReplayTest", "MB of native memory after each of 5 plays: $sizes")
+        assertTrue("$sizes MB", sizes.last() - sizes.first() < 8)
         watcher.replayer.stop()
     }
 
@@ -183,6 +227,43 @@ class ReplayTest {
             return
         }
         fail("the log is still open")
+    }
+
+    private fun openLogs() = File("/proc/self/fd").listFiles().orEmpty().count { runCatching { Os.readlink(it.path) }.getOrDefault("").contains("/actions-") }
+
+    @Test
+    fun leavingWhileAReplayLoadsCancelsIt() {
+        val app = AppDriver()
+        app.tap("First Sheets")
+        app.tap("Castle Hill")
+        val page = app.waitForColoring().page
+        app.tap("Fill")
+        app.tapPage(page)
+        app.tap("Home")
+        app.tap("My Pictures")
+        app.look("Play Castle Hill")
+        app.onSavingThread { }
+        val logs = openLogs()
+        // Once stopped before anything is read, and once between reading the picture and loading the sheet.
+        for (busy in listOf(MainActivity.savingThread, MainActivity.lookingThread)) {
+            val goOn = CountDownLatch(1)
+            busy.execute { goOn.await() }
+            app.tap("Play Castle Hill")
+            if (busy == MainActivity.lookingThread) app.onSavingThread { assertEquals("the log is open", logs + 1, openLogs()) }
+            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            app.waitFor("the background") { if (app.main.window.decorView.visibility != View.VISIBLE) true else null }
+            goOn.countDown()
+            app.onSavingThread { }
+            MainActivity.lookingThread.submit {}.get()
+            app.onScreen { }
+            assertTrue(app.onScreen { app.main.screen is PicturesScreen })
+            assertEquals("nothing stays open", logs, openLogs())
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            app.waitFor("the app") { if (app.main.hasWindowFocus()) true else null }
+        }
+        app.tap("Play Castle Hill")
+        app.waitFor("the replay") { app.main.screen as? ReplayScreen }
+        app.finish()
     }
 
     @Test

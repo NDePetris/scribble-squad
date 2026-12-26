@@ -98,11 +98,7 @@ class TestReadout(private val activity: MainActivity, private val page: Coloring
             saver.durable, saver.completed, saver.slowestSave / 1_000_000, slowestCopy / 1_000_000, openingTime / 1_000_000,
         )
         Handler(measuring.looper).post {
-            val info = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
-            val text = "\nMB of memory: app %d, native %d, graphics %d, page %d, undo %d of %d. Widest touch %.0f dp.".format(
-                info.totalPss / 1024,
-                info.getMemoryStat("summary.native-heap").toInt() / 1024,
-                info.getMemoryStat("summary.graphics").toInt() / 1024,
+            val text = "\n${memory()}, page %d, undo %d of %d. Widest touch %.0f dp.".format(
                 canvas / (1024 * 1024),
                 undo / (1024 * 1024),
                 page.mostUndoBytes / (1024 * 1024),
@@ -138,6 +134,13 @@ class TestReadout(private val activity: MainActivity, private val page: Coloring
         /** Fixed, so that longer text can't move the page while a child draws. */
         const val HEIGHT_DP = 72
         private const val SETTLE_MS = 1000L
+
+        /** Slow, so not on the main thread. */
+        fun memory(): String {
+            val info = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
+            fun size(name: String) = info.getMemoryStat("summary.$name").toInt() / 1024
+            return "MB of memory: app %d, native %d, graphics %d".format(info.totalPss / 1024, size("native-heap"), size("graphics"))
+        }
 
         /** The app's own part of a frame. These follow one another, and the canvas draws during the last. */
         private val UNTIL_DRAWN = listOf(

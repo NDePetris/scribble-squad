@@ -19,6 +19,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledThreadPoolExecutor
 
@@ -57,7 +58,10 @@ class MainActivity : Activity() {
     private val troubled = HashSet<PictureSaver>()
 
     /** Changes when the child opens something else or goes back, so that a picture that loads too late is dropped. */
-    private var opening: Any? = null
+    @Volatile private var opening: Any? = null
+
+    /** The last replay that started to load. */
+    private var openingReplay: Any? = null
 
     val settings by lazy { Settings(this) }
 
@@ -194,8 +198,9 @@ class MainActivity : Activity() {
         if (opening != null) return
         val turn = Any()
         opening = turn
+        openingReplay = turn
         handler.postDelayed({ if (opening == turn) wait.visibility = View.VISIBLE }, 150)
-        look(picture, { it }) { result ->
+        look(picture, { it }, isWanted = { opening == turn }) { result ->
             if (isDestroyed || opening != turn) {
                 result.onSuccess { it.artwork.close() }
             } else {
@@ -240,19 +245,24 @@ class MainActivity : Activity() {
 
     /**
      * Reads a picture to look at it. The saving thread only finds the files, or paint that is still in memory, and
-     * never waits for storage that fails. The rest happens on another thread, so saving can go on.
+     * never waits for storage that fails. The rest happens on another thread, so saving can go on. Once it isn't
+     * [isWanted] anymore, nothing more is loaded.
      */
-    private fun <T> look(picture: PictureStore.Entry, use: (ShownPicture) -> T, then: (Result<T>) -> Unit) {
+    private fun <T> look(picture: PictureStore.Entry, use: (ShownPicture) -> T, isWanted: () -> Boolean = { true }, then: (Result<T>) -> Unit) {
         val page = pages.getValue(picture.info.sheet.id)
         val store = store
         fun finish(result: Result<T>) {
-            result.onFailure { Log.e("ScribbleSquad", "A picture can't be shown", it) }
+            result.onFailure { if (it !is CancellationException) Log.e("ScribbleSquad", "A picture can't be shown", it) }
             handler.post { then(result) }
         }
+        fun checkWanted() {
+            if (!isWanted()) throw CancellationException()
+        }
         savingThread.execute {
-            val artwork = runCatching { checkNotNull(store.artwork(picture)) { "Nothing can be read" } }.getOrElse { return@execute finish(Result.failure(it)) }
+            val artwork = runCatching { checkWanted(); checkNotNull(store.artwork(picture)) { "Nothing can be read" } }.getOrElse { return@execute finish(Result.failure(it)) }
             lookingThread.execute {
                 val result = runCatching {
+                    checkWanted()
                     val sections = page.loadSections()
                     check(page.sheet(sections) == artwork.info.sheet) { "The sheet has changed" }
                     use(ShownPicture(page, artwork, Painting(sections, mostUndoBytes = 0), page.loadLines()))
@@ -309,6 +319,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        if (opening != null && opening == openingReplay) cancelOpening() // Nobody is watching.
         screen.pause()
         if (screens.any { it.isForParents }) goHome()
     }
@@ -340,7 +351,7 @@ class MainActivity : Activity() {
         val savingThread = ScheduledThreadPoolExecutor(1)
 
         /** Loads and draws whole pictures for replays and photos. */
-        private val lookingThread = Executors.newSingleThreadExecutor()
+        internal val lookingThread = Executors.newSingleThreadExecutor()
         private const val PHOTO_REQUEST = 1
         private var store: PictureStore? = null
         private var previews: Previews? = null

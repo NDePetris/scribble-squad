@@ -160,10 +160,30 @@ Rules that protect finished work:
 - A finished page is never made again. The tool refuses to replace it.
 - A pack is never removed. `"retired": true` in `pack.json` takes it away from children, like hiding it in the parent area. Its pages stay in the app, so its pictures can still be opened, colored, replayed, saved to photos and restored. Only Start New is gone.
 - If a pack is missing after all, its pictures stay untouched, and the parent area names the pack.
-- Every release is compared with a list of all page files in the last one. A missing or changed file stops it, and so does a `pack.json` or section map that isn't right in every detail.
+- Every release is compared with a list of all page files in the last one, and of how each Art Studio page paints. A missing or changed file stops it, and so does a `pack.json` or section map that isn't right in every detail.
 - If a damaged pack gets into the app all the same, only its own sheets are missing.
 - An app update never touches saved pictures.
 - Every build gets a higher version number, because Amazon [does not deliver an update without one](https://developer.amazon.com/docs/app-submission/understanding-submission).
+
+### The Art Studio
+
+The `art-studio` pack has six sheets without printed lines: blank paper upright and sideways, a mirror, a kaleidoscope, and scratch art over a rainbow and a sunset. It is generated and stays in the public repo. Each of its pages has two things that other pages don't:
+
+- `"kind"` in `pack.json` says how the page paints: `blank`, `mirror`, `kaleidoscope`, `scratch-rainbow` or `scratch-sunset`. A page without it has printed lines.
+- `cover.png` is a decorated picture, as large as `thumb.png`, that shows in the grid until a child starts the sheet. It never gets into a picture or its preview.
+
+| Kind | What it does |
+| --- | --- |
+| Blank | Paints like any sheet, without lines or sections |
+| Mirror | Every mark and sticker has a reflected copy on the other half |
+| Kaleidoscope | Every mark and sticker has five copies, three of the six reflected. Patterns and grain stay fixed to the page. The soft brush sets half as many dots, twice as strong, because six strokes at once are a lot of work |
+| Scratch art | The paper is black. Scratching paints the color that belongs to that spot of the page, so nothing has to be saved below the black. The tools are Scratch, Eraser and the color stickers |
+
+- One gesture is one saved action and one undo step, with all its copies. The log and paint files are the same as for other sheets. The sheet alone decides what an action looks like.
+- Where a grainy or soft mark meets its own copies, each stays in its part of the page, so the paint gets no darker there. Stickers that meet their copies overlap.
+- **Fill goes by what the child has drawn.** It colors everything around the spot with nearly the same color, in a solid color only. Gaps of up to 8 pixels are closed. The color goes under soft edges and pencil grain. Stickers don't count. On a mirror or kaleidoscope, all copies of the spot are looked up on the page as it was before the tap. Filling patterned or heavily shaded paint can miss spots.
+- Fill repeats exactly from the log as long as the paint before it is exactly the same. A new Android version might draw a brush a little differently. The saved paint keeps such a picture right.
+- **How a kind paints never changes once it is released**, because old pictures repeat their actions. `SheetKind.contract` lists the size, copies, paper, colors and fill of a page. `packtool check` keeps its SHA-256 in the release list and stops if it is different. Tests compare the pixels. A new idea gets a new kind and a new sheet.
 
 ## Saving, undo and replay
 
@@ -292,7 +312,7 @@ Five releases lead to the full version, and each one is useful alone. The family
 | --- | --- | --- |
 | 1.1 Add on the tablet | File picker, direct image or PDF link, photo of a paper page, cleanup screen | Tablet check shows the picker and camera work in a child profile |
 | 1.2 More tools | Stamps and stickers, glitter, more patterns, color mixer, eyedropper | Nothing beyond v1 |
-| 1.3 More kinds of art | Blank canvas, mirror and kaleidoscope, scratch art | Nothing beyond v1 |
+| 1.3 More kinds of art | The Art Studio: blank canvas, mirror and kaleidoscope, scratch art | Nothing beyond v1 |
 | 1.4 Getting art out | Print, send to a home computer, backup and restore, replay as video | A place on the home network to receive files |
 | 2.0 Full version | Pick an image from a web page, color-by-number, favorites, sheet requests that a parent approves | Release 1.1 |
 

@@ -26,6 +26,10 @@ Only approved sheets get into a pack. Each sheet has a review code on the page. 
 
 Keep the `sheets` and `private-packs` folders safe, but not in this repo: a release needs both. Store them as zip files. Some shared folders add hidden data to PNG files, and then a finished page no longer matches the release list.
 
+## The Art Studio
+
+The six sheets in `app/src/main/assets/packs/art-studio` have no lines, so the tool doesn't make them. They were made once and are finished: never change or remove them. `SPEC.md` says what is special about them. `packtool check` also locks how they paint, with a line that ends in `/painting` for each in the release list.
+
 ## Fix a sheet
 
 Next to the sheet, add a file with the same name plus `.properties`, such as `bee.webp.properties`. For one page of a longer PDF, use `book.pdf-2.properties`. Include only what you want to change, such as `gapBridge=8`, then run the tool again.

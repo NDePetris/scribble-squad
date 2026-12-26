@@ -26,10 +26,11 @@ Needs JDK 17 or newer and the Android SDK (platform 36), found through `ANDROID_
 - Never change the app ID, `com.ndepetris.coloring`.
 - Raise `versionCode` in `app/build.gradle.kts` for every upload, build from a clean commit, and add a row to the upload log in `docs/amazon-upload.md`.
 - Never commit `keystore.properties` or a `.jks` file.
-- Never commit real coloring sheets, finished packs or release lists. The repo is public.
+- Never commit real coloring sheets, finished packs or release lists. The repo is public. The generated `art-studio` pack is the one exception.
 - Never remove a pack or change a finished page. Run `packtool check` on every release (`docs/amazon-upload.md`).
 
 - Old pictures must keep opening. Never change an `id` in `Tool`, `Pattern` or `Sticker`, or a sticker's picture in `app/src/main/resources/stickers` once it is released (add a new one instead), or how a file in `PictureFiles` or `Action` is laid out. If a brush, pattern or fill looks different, raise `Tool.LOOK` and keep the old look for old strokes.
+- How an Art Studio sheet paints never changes once it is released: its size, copies, colors, scratch look and fill (`SheetKind`, `FreeFill`). Add a new kind and a new sheet instead.
 
 ## How to work
 

@@ -35,6 +35,8 @@ class Tray(context: Context, private val page: ColoringView, private val setting
 
     /** What was chosen among the stamps while stickers show, and the other way around. */
     private var otherSticker = Sticker.STAR
+    /** On scratch art, only the ones that show what lies under the black, and stickers. */
+    private val tools = if (page.kind.reveal != null) listOf(Tool.SCRATCH, Tool.ERASER, Tool.STICKER) else Tool.values().toList() - Tool.SCRATCH
     internal var mixer: Mixer? = null
         private set
 
@@ -117,7 +119,7 @@ class Tray(context: Context, private val page: ColoringView, private val setting
         mixer?.dismiss()
     }
 
-    private fun toolLine() = listOf(button("Home", R.drawable.ic_home, action = home)) + Tool.values().map { tool ->
+    private fun toolLine() = listOf(button("Home", R.drawable.ic_home, action = home)) + tools.map { tool ->
         button(tool.label, art(tool), { page.tool == tool }) {
             page.tool = tool
             fillStrips()
@@ -134,6 +136,7 @@ class Tray(context: Context, private val page: ColoringView, private val setting
         Tool.FILL -> R.drawable.tool_fill
         Tool.ERASER -> R.drawable.tool_eraser
         Tool.STICKER -> R.drawable.tool_sticker
+        Tool.SCRATCH -> R.drawable.tool_pencil
     }
 
     private fun settingLine() = listOf("S", "M", "L", "XL").mapIndexed { size, name ->
@@ -173,6 +176,10 @@ class Tray(context: Context, private val page: ColoringView, private val setting
 
     /** Patterns or stickers, and then the mixer, the eyedropper, and mixed, recent and all colors. */
     private fun fillStrips() {
+        if (page.kind.reveal != null) { // Its colors are already there, so stickers are the only choice.
+            if (page.tool == Tool.STICKER) choices.fill(Sticker.values().filter { !it.isStamp }.map(::stickerButton)) else choices.fill()
+            return colors.fill()
+        }
         when (page.tool) {
             Tool.FILL -> choices.fill(Pattern.values().map(::patternButton))
             Tool.PATTERN -> choices.fill((Pattern.values().toList() - Pattern.SOLID).map(::patternButton))

@@ -22,7 +22,7 @@ import com.ndepetris.coloring.core.TouchRules
 class ColoringView(context: Context, private val lines: Bitmap, private val painting: Painting) : View(context), TouchRules.Actions {
     /** Which buttons make sense depends on this. */
     val kind get() = painting.kind
-    var tool = Tool.PENCIL
+    var tool = if (painting.kind.reveal != null) Tool.SCRATCH else Tool.PENCIL
         set(value) {
             field = value
             isPicking = false

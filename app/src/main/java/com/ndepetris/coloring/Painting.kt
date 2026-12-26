@@ -72,6 +72,9 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         }
     }
 
+    /** What lies under the black of scratch art. */
+    private val reveal = kind.reveal?.let { LinearGradient(0f, 0f, sections.width.toFloat(), sections.height.toFloat(), it.colors, null, Shader.TileMode.CLAMP) }
+
     val canUndo get() = history.canUndo
     val canRedo get() = history.canRedo
     val undoBytes get() = history.byteCount
@@ -91,6 +94,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         private val isSparse = tool == Tool.BRUSH && copies.size > 2
         private val fullWidth = tool.widths[brush.size]
         private val marks = tool.paint(brush.color, brush.pattern, fullWidth).apply {
+            if (tool == Tool.SCRATCH) shader = reveal
             if (isSparse) alpha = SPARSE_ALPHA
         }
         private val mask = if (brush.stayInside && !kind.isOpen) maskOf(sections.at(x, y)) else null

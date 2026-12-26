@@ -41,6 +41,9 @@ enum class Tool(
 
     /** Puts one [Sticker] down, this wide. */
     STICKER(7, "Stickers", listOf(160f, 256f, 384f, 512f), spacing = 0f),
+
+    /** Takes the black off scratch art. What shows is painted then, in the colors that belong to that spot of the page. */
+    SCRATCH(8, "Scratch", listOf(8f, 18f, 40f, 80f), spacing = 0.15f),
     ;
 
     /** Whether it paints wherever the finger goes. */
@@ -57,7 +60,7 @@ enum class Tool(
 
     /** For the marks of one stroke. */
     fun paint(color: Int, pattern: Pattern, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        this.color = if (this@Tool == ERASER) Color.BLACK else color
+        this.color = if (this@Tool == ERASER || this@Tool == SCRATCH) Color.BLACK else color
         strokeWidth = width
         strokeCap = Paint.Cap.ROUND
         when (this@Tool) {

@@ -6,11 +6,12 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.Sheet
+import com.ndepetris.coloring.core.SheetKind
 import com.ndepetris.coloring.core.SheetProcessor
 import org.json.JSONObject
 
 /** One sheet of a pack. Its files are in a folder named like the last part of [id]. */
-class Page(val id: String, val title: String, val width: Int, val height: Int, private val assets: AssetManager) {
+class Page(val id: String, val title: String, val width: Int, val height: Int, val kind: SheetKind, private val assets: AssetManager) {
     private val folder = "packs/$id"
 
     /** How dark the printed line is at each pixel. */
@@ -18,6 +19,9 @@ class Page(val id: String, val title: String, val width: Int, val height: Int, p
 
     /** The blank sheet, a quarter of its size. */
     fun loadPreview(): Bitmap = load("thumb.png", Bitmap.Config.ARGB_8888)
+
+    /** What a gallery shows of a sheet that isn't started. Blank paper has a decorated cover, which never gets into a picture. */
+    fun loadCover(): Bitmap = if (kind.isOpen) load("cover.png", Bitmap.Config.ARGB_8888) else loadPreview()
 
     fun loadSections(): SectionMap = assets.open("$folder/sections.bin").buffered().use { SectionMap.read(it, width, height) }
 
@@ -63,10 +67,13 @@ internal fun readPack(name: String, json: String, assets: AssetManager): Pack {
         List(pages.length()) { i ->
             val page = pages.getJSONObject(i)
             val sizes = 1..SheetProcessor.LONG_EDGE
-            Page(page.getString("id"), page.getString("title"), page.getInt("width"), page.getInt("height"), assets).also {
+            Page(page.getString("id"), page.getString("title"), page.getInt("width"), page.getInt("height"), kindOf(page), assets).also {
                 // A page of another pack would take the place of the real one.
                 require(it.id.startsWith("$name/") && it.width in sizes && it.height in sizes) { "${it.id} is damaged" }
             }
         },
     )
 }
+
+private fun kindOf(page: JSONObject): SheetKind =
+    if (page.has("kind")) requireNotNull(SheetKind.of(page.getString("kind"))) { "It has a kind of sheet that is from a newer version" } else SheetKind.LINES

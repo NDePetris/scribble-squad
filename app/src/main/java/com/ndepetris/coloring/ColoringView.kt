@@ -20,6 +20,8 @@ import com.ndepetris.coloring.core.TouchRules
  */
 @SuppressLint("ViewConstructor") // Only made in code.
 class ColoringView(context: Context, private val lines: Bitmap, private val painting: Painting) : View(context), TouchRules.Actions {
+    /** Which buttons make sense depends on this. */
+    val kind get() = painting.kind
     var tool = Tool.PENCIL
         set(value) {
             field = value

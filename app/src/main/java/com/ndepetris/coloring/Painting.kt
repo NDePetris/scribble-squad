@@ -3,24 +3,36 @@ package com.ndepetris.coloring
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import com.ndepetris.coloring.core.Action
 import com.ndepetris.coloring.core.BrushWidth
 import com.ndepetris.coloring.core.Change
+import com.ndepetris.coloring.core.FreeFill
 import com.ndepetris.coloring.core.PaintTile
 import com.ndepetris.coloring.core.Picture
+import com.ndepetris.coloring.core.PixelSet
+import com.ndepetris.coloring.core.Placement
 import com.ndepetris.coloring.core.SectionMap
+import com.ndepetris.coloring.core.SheetKind
 import com.ndepetris.coloring.core.StrokePath
 import com.ndepetris.coloring.core.TileCopy
 import com.ndepetris.coloring.core.UndoHistory
+import java.nio.ByteBuffer
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /** What a stroke is made with. */
 data class Brush(val tool: Tool, val color: Int, val pattern: Pattern, val size: Int, val stayInside: Boolean)
 
 /** All paint on one page: strokes, fills, stickers, and taking them back. Positions are in page pixels. */
-class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST_UNDO_BYTES) {
+class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST_UNDO_BYTES, internal val kind: SheetKind = SheetKind.LINES) {
     private val paint = PaintLayer(sections.width, sections.height)
 
     /** Stickers lie above the paint and the printed lines. Only another sticker or the eraser changes them. */
@@ -43,6 +55,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     private val history = UndoHistory(mostUndoBytes)
 
     private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val paper = Paint().apply { color = kind.paper }
 
     val canUndo get() = history.canUndo
     val canRedo get() = history.canRedo
@@ -60,7 +73,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         private val tool = brush.tool
         private val fullWidth = tool.widths[brush.size]
         private val marks = tool.paint(brush.color, brush.pattern, fullWidth)
-        private val mask = if (brush.stayInside) maskOf(sections.at(x, y)) else null
+        private val mask = if (brush.stayInside && !kind.isOpen) maskOf(sections.at(x, y)) else null
         private val brushWidth = if (tool == Tool.BRUSH) BrushWidth(fullWidth) else null
 
         /** What the newest marks touched. */
@@ -193,13 +206,13 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         return Color.rgb(spot.sumOf(Color::red) / spot.size, spot.sumOf(Color::green) / spot.size, spot.sumOf(Color::blue) / spot.size)
     }
 
-    /** One pixel of the stickers and paint, on white paper. */
+    /** One pixel of the stickers and paint, on the paper. */
     private fun seen(x: Int, y: Int): Int {
         fun over(color: Int, below: Int): Int {
             fun part(top: Int, bottom: Int) = (top * Color.alpha(color) + bottom * (255 - Color.alpha(color))) / 255
             return Color.rgb(part(Color.red(color), Color.red(below)), part(Color.green(color), Color.green(below)), part(Color.blue(color), Color.blue(below)))
         }
-        return over(stickers.pixel(x, y), over(paint.pixel(x, y), Color.WHITE))
+        return over(stickers.pixel(x, y), over(paint.pixel(x, y), kind.paper))
     }
 
     /** Replaces all paint in the section at this spot. Returns what to save, or null if nothing changed. */
@@ -390,7 +403,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
 
     /** The whole page: paper, paint, the printed lines above or below the paint, and stickers on top. */
     fun drawPage(canvas: Canvas, lines: Bitmap, linesOnTop: Boolean) {
-        canvas.drawRect(0f, 0f, lines.width.toFloat(), lines.height.toFloat(), PAPER)
+        canvas.drawRect(0f, 0f, lines.width.toFloat(), lines.height.toFloat(), paper)
         if (!linesOnTop) canvas.drawBitmap(lines, 0f, 0f, INK)
         drawOn(canvas)
         if (linesOnTop) canvas.drawBitmap(lines, 0f, 0f, INK)
@@ -403,7 +416,6 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
 
         /** How far around a spot to look for its color, in page pixels. */
         private const val PICK_REACH = 4
-        private val PAPER = Paint().apply { color = Color.WHITE }
         private val INK = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
 
         /** Whether this version of the app can repeat a saved action. */

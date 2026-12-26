@@ -142,10 +142,15 @@ class Tray(context: Context, private val page: ColoringView, private val setting
             page.size = size
             refresh()
         }
-    } + button("Inside", R.drawable.ic_inside, { page.stayInside }) { page.stayInside = !page.stayInside } +
-        button("Lines", R.drawable.ic_lines, { page.linesOnTop }) { page.linesOnTop = !page.linesOnTop } +
+    } + (if (page.kind.isOpen) emptyList() else lineSwitches()) +
         button("Undo", R.drawable.ic_undo, isOn = { page.canUndo }) { page.undo() } +
         button("Redo", R.drawable.ic_redo, isOn = { page.canRedo }) { page.redo() }
+
+    /** Only for a sheet that has printed lines. */
+    private fun lineSwitches() = listOf(
+        button("Inside", R.drawable.ic_inside, { page.stayInside }) { page.stayInside = !page.stayInside },
+        button("Lines", R.drawable.ic_lines, { page.linesOnTop }) { page.linesOnTop = !page.linesOnTop },
+    )
 
     private fun button(name: String, art: Int, isChosen: () -> Boolean = { false }, isOn: () -> Boolean = { true }, action: () -> Unit) =
         TrayButton(context, name, isChosen, isOn, context.getDrawable(art)) {

@@ -81,6 +81,7 @@ sha256sum app-release.apk
 | 10 | 0.0.10 | `f19c31c` | `bf741ffc316dec4178268d530c60e1f4775440d551568e17fc5799f1c75d4333` | Review fixes, the watercolor squad and the new icon. Not installed yet |
 | 11 | 0.0.11 | `b19258f` | `b110740b0c120d1f3d0a65de29b8b6fb7e86b4b6cf607fc7b1f5d14fe3695ef5` | Private packs, the parent area, replay and Save to Photos. Updating from build 10 on an emulator left every saved picture file unchanged. Replaced by build 12 after a review |
 | 12 | 0.0.12 | `7bd621a` | `1ce77963a74f88e62179199fc299558c3a38b25a7d032376b43a9c3c74e31748` | Review fixes, and replay numbers for the tablet test. Updating from build 11 on an emulator left every saved picture file unchanged. Not installed on a tablet yet |
+| 13 | 0.0.13 | `ee5e211` | `52aa6556a4c0297e2932fe99753d473395d5d8988c06a693f180461c38741881` | Five new private packs, 65 sheets. Updating from build 12 on an emulator left every saved picture file unchanged. Not installed on a tablet yet |
 
 ## Signing key
 

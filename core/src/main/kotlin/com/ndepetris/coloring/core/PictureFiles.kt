@@ -120,9 +120,9 @@ internal class PictureFiles(folder: File) {
 
     /**
      * Reads a log. [canPaint] says if this app knows an action's tool, pattern and version.
-     * For each of the [paints] it also notes what was on the page at that point.
+     * For each of the [paints] it also notes what was on the page at that point. It ignores what comes after [limit].
      */
-    fun scanLog(baseline: Int, paints: List<Int>, canPaint: (Action) -> Boolean): LogScan = BlockReader(log(baseline)).use { file ->
+    fun scanLog(baseline: Int, paints: List<Int>, limit: Long = Long.MAX_VALUE, canPaint: (Action) -> Boolean): LogScan = BlockReader(log(baseline), limit).use { file ->
         val scan = LogScan(readStart(file, LOG_MARK, baseline).first, baseline)
         val timeline = Timeline()
         try {

@@ -44,6 +44,8 @@ class PictureStoreTest {
         var crashAt = -1
         var isFull = false
         var refusesWrites = false
+        var refusesSync = false
+        var refusesToDelete = ""
         val isDead get() = crashAt in 1..steps
 
         /** What an empty battery can't take away. */
@@ -68,10 +70,10 @@ class PictureStoreTest {
         }
 
         /** Fails after doing the work, which is the trickier case: the bytes may be there or not. */
-        override fun sync(file: RandomAccessFile) = if (step()) super.sync(file) else fail()
+        override fun sync(file: RandomAccessFile) = if (step() && !refusesSync) super.sync(file) else fail()
         override fun cut(file: RandomAccessFile, length: Long) = if (step()) super.cut(file, length) else fail()
         override fun rename(from: File, to: File) = if (step()) super.rename(from, to) else fail()
-        override fun delete(file: File) = if (step()) super.delete(file) else fail()
+        override fun delete(file: File) = if (step() && (refusesToDelete.isEmpty() || refusesToDelete !in file.name)) super.delete(file) else fail()
     }
 
     private fun store(disk: Disk = Disk()) = PictureStore(root, thread, disk) { it !is Action.Stroke || it.version == 1 }
@@ -895,6 +897,37 @@ class PictureStoreTest {
     }
 
     @Test
+    fun `a replay doesn't read what a failed save writes again`() {
+        val disk = ShakyDisk()
+        val store = store(disk)
+        val canvas = Canvas(store.startNew(sheet))
+        canvas.saver.firstRetryMs = 60_000
+        repeat(3) { canvas.paint() }
+        settle()
+        val log = PictureFiles(canvas.picture.folder).log(0)
+        val sure = log.length()
+        val surePaint = canvas.paint
+        disk.refusesSync = true
+        repeat(2) { canvas.paint() }
+        canvas.saver.close(listOf(PaintTile(0, ByteArray(PaintTile.BYTES).also { ByteBuffer.wrap(it).putInt(canvas.paint) })))
+        settle()
+        val longer = log.length()
+        assertTrue(longer > sure, "whole actions are in the file, but nobody knows if they last")
+        onThread { store.artwork(store.pictures().single())!! }.use { artwork ->
+            assertEquals(longer, log.length())
+            assertEquals(3, artwork.steps)
+            disk.refusesWrites = true
+            onThread { canvas.saver.work() } // Cuts the end off, and then writes only a part of it.
+            assertTrue(log.length() in sure until longer)
+            assertEquals(canvas.paint to surePaint, artwork.paints(), "the finished picture is from memory")
+        }
+        disk.refusesWrites = false
+        disk.refusesSync = false
+        onThread { canvas.saver.work() }
+        assertEquals(canvas.paint, reopen().paint)
+    }
+
+    @Test
     fun `a replay starts from saved paint if the log does`() {
         val store = store()
         val canvas = Canvas(store.startNew(sheet))
@@ -972,9 +1005,9 @@ class PictureStoreTest {
         assertEquals(PictureStore.Deleted.NOT_IN_TRASH, onThread { store.deleteForever("link") })
         link.delete()
         assertEquals(before, contents())
-        assertEquals(1, onThread { store.space() }.trashed)
+        assertEquals(listOf(gone.picture.folder.name), onThread { store.space() }.trashed)
         assertTrue(onThread { store.space() }.trashBytes > 0)
-        assertEquals(listOf(PictureStore.Deleted.YES), onThread { store.emptyTrash() })
+        assertEquals(listOf(PictureStore.Deleted.YES), onThread { store.emptyTrash(store.space().trashed) })
         assertFalse(onThread { store.putBack(gone.picture.folder.name) })
         assertEquals(emptyList(), trash.list()!!.toList())
         assertEquals(before, contents())
@@ -1001,15 +1034,36 @@ class PictureStoreTest {
         val id = busy.picture.folder.name
         assertTrue(onThread { store.moveToTrash(id) })
         assertEquals(PictureStore.Deleted.BUSY, onThread { store.deleteForever(id) })
-        assertEquals(1, onThread { store.space() }.trashed, "only one can be deleted")
-        assertEquals(setOf(PictureStore.Deleted.YES, PictureStore.Deleted.BUSY), onThread { store.emptyTrash() }.toSet())
+        // The parent sees one picture and confirms. Meanwhile the other is saved, and could be deleted too.
+        val confirmed = onThread { store.space() }.trashed
+        assertEquals(listOf(done.picture.folder.name), confirmed)
+        assertEquals(PictureStore.Deleted.BUSY, onThread { store.emptyTrash(listOf(id)) }.single())
         disk.refusesWrites = false
         onThread { busy.saver.work() }
         settle()
+        assertEquals(2, onThread { store.space() }.trashed.size)
+        assertEquals(listOf(PictureStore.Deleted.YES), onThread { store.emptyTrash(confirmed) })
         assertEquals(listOf(id), trash.list()!!.toList())
         assertFalse(done.picture.folder.exists())
         assertTrue(onThread { store.putBack(id) })
         assertEquals(busy.paint, reopen().paint)
+    }
+
+    @Test
+    fun `files that storage keeps don't count as deleted`() {
+        val disk = ShakyDisk()
+        val store = store(disk)
+        store.trashOne()
+        val before = onThread { store.space() }
+        disk.refusesToDelete = "paint-"
+        assertEquals(listOf(PictureStore.Deleted.INCOMPLETE), onThread { store.emptyTrash(before.trashed) })
+        val after = onThread { store.space() }
+        assertEquals(emptyList(), after.trashed)
+        assertTrue(after.trashBytes in 1 until before.trashBytes, "only what is really gone was freed")
+        assertEquals(listOf(PictureStore.Deleted.INCOMPLETE), onThread { store.emptyTrash(emptyList()) })
+        disk.refusesToDelete = ""
+        assertEquals(listOf(PictureStore.Deleted.YES), onThread { store.emptyTrash(emptyList()) })
+        assertEquals(0L, onThread { store.space() }.trashBytes)
     }
 
     @Test
@@ -1031,11 +1085,11 @@ class PictureStoreTest {
             val store = store(disk)
             store.trashOne()
             disk.crashAt = disk.steps + crash
-            onThread { store.emptyTrash() }
+            onThread { store.emptyTrash(store.space().trashed) }
             val next = store()
             val left = onThread { next.trashed() }
             assertTrue(left.size == if (crash == 1) 1 else 0, "after step $crash")
-            onThread { next.emptyTrash() }
+            onThread { next.emptyTrash(next.space().trashed) }
             assertEquals(emptyList(), trash.list()!!.toList(), "after step $crash")
         }
     }

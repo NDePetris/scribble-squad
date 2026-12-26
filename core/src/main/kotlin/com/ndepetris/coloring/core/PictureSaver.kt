@@ -78,6 +78,12 @@ class PictureSaver internal constructor(
     private var failures = 0
     private var failingSince = 0L
 
+    /**
+     * How much of a log never changes anymore. After a failed write, the file may be longer, but trying again cuts that
+     * part off and writes it anew. Other logs aren't written to at all. Call it on the writing thread.
+     */
+    internal fun sureLength(log: Int) = if (log == baseline && logLength > 0) logLength else Long.MAX_VALUE
+
     /** Runs on the writing thread, once the child has left and everything is safe. */
     internal var onClosed: () -> Unit = {}
 

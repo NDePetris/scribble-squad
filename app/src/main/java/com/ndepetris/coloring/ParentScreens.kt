@@ -136,7 +136,7 @@ class ParentScreen(main: MainActivity) : Screen(main) {
         text("Pictures from a hidden pack stay in My Pictures.")
         title("Trash")
         val space = found.space
-        text("${pictures(space.trashed)}, ${size(space.trashBytes)}")
+        text("${pictures(space.trashed.size)}, ${size(space.trashBytes)}")
         addView(main.button("Open Trash", R.drawable.ic_trash) { main.show(TrashScreen(main)) }, WRAP, WRAP)
         title("Save to Photos")
         switch("Photo button in My Pictures", settings.hasPhotoButton) { settings.hasPhotoButton = it }
@@ -145,7 +145,7 @@ class ParentScreen(main: MainActivity) : Screen(main) {
         text("${pictures(space.pictures)}, ${size(space.pictureBytes)}. This tablet has ${size(main.filesDir.usableSpace)} left.")
         title("Tablet test")
         text("For trying the app on the Fire tablets. It goes away after the family trial.")
-        switch("Show the numbers while coloring", settings.isTesting) { settings.isTesting = it }
+        switch("Show the numbers while coloring and replaying", settings.isTesting) { settings.isTesting = it }
         addView(main.button("Tablet check", R.drawable.ic_show) { main.startActivity(Intent(main, CheckActivity::class.java)) }, WRAP, WRAP)
     }
 
@@ -178,8 +178,11 @@ class TrashScreen(main: MainActivity) : Screen(main) {
     private val cards = Cards(main, ::card)
     private val summary = main.words("", 16f, heavy = false).apply { setPadding(dp(20), 0, dp(20), dp(6)) }
     private val empty = main.button("Empty Trash", R.drawable.ic_trash, SUN) {
-        ask("Delete ${pictures(space!!.trashed)} for good?", "This frees ${Formatter.formatShortFileSize(main, space!!.trashBytes)} and can't be undone.") {
-            main.load({ main.store.emptyTrash() }) { tell(it) }
+        val shown = space!! // Whatever comes into the trash from now on stays there.
+        val frees = "This frees ${Formatter.formatShortFileSize(main, shown.trashBytes)}"
+        // Without pictures, there are only files that couldn't be deleted last time.
+        ask(if (shown.trashed.isEmpty()) "Finish deleting?" else "Delete ${pictures(shown.trashed.size)} for good?", "$frees and can't be undone.") {
+            main.load({ main.store.emptyTrash(shown.trashed) }) { tell(it) }
         }
     }
     override val view = LinearLayout(main).apply {
@@ -193,7 +196,7 @@ class TrashScreen(main: MainActivity) : Screen(main) {
         pictures = found
         this.space = space
         empty.visibility = if (space.trashBytes > 0) View.VISIBLE else View.GONE
-        summary.text = if (found.isEmpty()) "The trash is empty." else "Emptying it frees ${Formatter.formatShortFileSize(main, space.trashBytes)}."
+        summary.text = if (found.isEmpty() && space.trashBytes == 0L) "The trash is empty." else "Emptying it frees ${Formatter.formatShortFileSize(main, space.trashBytes)}."
         cards.show(found.size)
     }
 
@@ -231,6 +234,7 @@ class TrashScreen(main: MainActivity) : Screen(main) {
         val busy = results.count { it == Deleted.BUSY }
         when {
             Deleted.FAILED in results -> main.say(FAILED)
+            Deleted.INCOMPLETE in results -> main.say("Some files couldn't be deleted yet, so not all space is free. Empty Trash tries again.")
             busy > 0 -> main.say("${pictures(busy)} still being saved, so not deleted. Try again in a moment.")
             Deleted.NOT_IN_TRASH in results -> main.say("That picture isn't in the trash anymore.")
         }

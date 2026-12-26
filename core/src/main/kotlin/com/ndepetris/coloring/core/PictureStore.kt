@@ -91,6 +91,9 @@ class PictureStore(
     enum class Deleted {
         YES,
 
+        /** It is gone for good, but storage kept some of its files. [emptyTrash] tries again. */
+        INCOMPLETE,
+
         /** It isn't in the trash, maybe because it was just put back. */
         NOT_IN_TRASH,
 
@@ -111,31 +114,31 @@ class PictureStore(
         // Out of the way in one step, so that a crash can't leave half a picture among the others.
         val doomed = File(trash, DELETING + id)
         attempt { disk.rename(picture, doomed) } ?: return Deleted.FAILED
-        clear(doomed)
-        return Deleted.YES
+        return clear(doomed)
     }
 
-    /** Deletes what is in the trash now. Whatever is still being saved stays there, and nothing is deleted later on. */
-    fun emptyTrash(): List<Deleted> {
-        leftovers().forEach(::clear)
-        return trashed().map { deleteForever(it.id) }
-    }
+    /**
+     * Deletes these pictures, which the parent has seen and confirmed, and nothing else that is in the trash by now.
+     * Whatever is still being saved stays there, and nothing is deleted later on.
+     */
+    fun emptyTrash(ids: List<String>): List<Deleted> = leftovers().map(::clear) + ids.map(::deleteForever)
 
     /** What a crash or a failure left of deleted pictures. */
     private fun leftovers() = trash.listFiles().orEmpty().filter { it.name.startsWith(DELETING) }
 
-    private fun clear(doomed: File) {
-        attempt { doomed.listFiles().orEmpty().forEach(disk::delete) }
+    private fun clear(doomed: File): Deleted {
+        doomed.listFiles().orEmpty().forEach { attempt { disk.delete(it) } }
         attempt { disk.delete(doomed) }
+        return if (doomed.exists()) Deleted.INCOMPLETE else Deleted.YES
     }
 
-    class Space(val pictures: Int, val pictureBytes: Long, val trashed: Int, val trashBytes: Long)
+    class Space(val pictures: Int, val pictureBytes: Long, val trashed: List<String>, val trashBytes: Long)
 
-    /** [Space.trashBytes] is what [emptyTrash] would free right now. */
+    /** [Space.trashed] are the pictures that can be deleted now, and [Space.trashBytes] is what that would free. */
     fun space(): Space {
         val pictures = pictures()
         val trashed = trashed().filter { it.id !in savers }
-        return Space(pictures.size, pictures.sumOf { bytes(it.files.folder) }, trashed.size, trashed.sumOf { bytes(it.files.folder) } + leftovers().sumOf(::bytes))
+        return Space(pictures.size, pictures.sumOf { bytes(it.files.folder) }, trashed.map { it.id }, trashed.sumOf { bytes(it.files.folder) } + leftovers().sumOf(::bytes))
     }
 
     private fun bytes(folder: File) = folder.listFiles().orEmpty().sumOf { it.length() }
@@ -199,7 +202,9 @@ class PictureStore(
     /**
      * The picture as it is at this moment, to replay it or save it as a photo. The log and paint are looked at in one go,
      * on the thread that writes them, so they belong together. After that, nothing has to wait for the reader, and
-     * whatever happens to the picture doesn't reach it: the paint is in memory, and the log stays open.
+     * whatever happens to the picture doesn't reach it: the paint is in memory, and the log stays open. Of a log that
+     * is still being saved, only the part that is surely saved counts, because a failed write is cut off and repeated.
+     * Steps after it are missing from the replay, but not from the finished picture.
      *
      * It changes no file and needs no saver. Null if nothing can be read. Close it at the end.
      */
@@ -208,7 +213,7 @@ class PictureStore(
         val saver = savers[entry.id]
         val files = saver?.files ?: entry.files
         val unsaved = saver?.unsavedPaint()
-        val found = find(files) { number -> attempt { files.readPaint(number) } }
+        val found = find(files, { saver?.sureLength(it) ?: Long.MAX_VALUE }) { number -> attempt { files.readPaint(number) } }
         if (found == null && unsaved == null) return null
         val scan = found?.scan
         val start = if (scan == null || scan.baseline == 0) emptyList() else attempt { files.readPaint(scan.baseline) }?.tiles
@@ -235,11 +240,11 @@ class PictureStore(
             }
     }
 
-    private fun find(files: PictureFiles, readPaint: (Int) -> SavedPaint?): Found? {
+    private fun find(files: PictureFiles, limit: (Int) -> Long = { Long.MAX_VALUE }, readPaint: (Int) -> SavedPaint?): Found? {
         val logs = files.logs()
         val paints = files.paints()
         // The log that knows the most goes first. If two know the same, the newer one does.
-        val scans = logs.mapNotNull { attempt { files.scanLog(it, paints, canPaint) } }.sortedByDescending { it.last }
+        val scans = logs.mapNotNull { attempt { files.scanLog(it, paints, limit(it), canPaint) } }.sortedByDescending { it.last }
         for (scan in scans) {
             val baseline = scan.baseline
             for (number in paints) {

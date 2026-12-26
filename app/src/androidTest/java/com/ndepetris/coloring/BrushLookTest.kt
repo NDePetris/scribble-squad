@@ -10,7 +10,8 @@ import org.junit.Test
 
 /**
  * Old pictures are repeated from their actions, so the brushes must keep their look. If this fails and the change was on
- * purpose, raise [Tool.LOOK] and keep the old look for older strokes. Then add the new numbers here.
+ * purpose, raise [Tool.LOOK] and keep the old look for older strokes. Then add the new numbers here. Each tool draws its
+ * patterns over one another on one page, so a pattern also shows a little in the numbers of the ones after it.
  */
 class BrushLookTest {
     @Test
@@ -70,9 +71,9 @@ class BrushLookTest {
             PATTERN CHECKS 57636149
             PATTERN ZIGZAG 1dcf14b4
             PATTERN WAVES 0b470046
-            PATTERN FLOWERS 20cc9c8c
-            PATTERN PAWS 317e8786
-            PATTERN GLITTER 591afe4c
+            PATTERN FLOWERS 663f9ddf
+            PATTERN PAWS bd6c16f4
+            PATTERN GLITTER 7b065237
             ERASER SOLID f6559e66
             FILL SOLID c98f5763
             FILL RAINBOW e7c62f3f

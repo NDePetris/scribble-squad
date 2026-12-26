@@ -264,6 +264,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     /** Replaces all paint in the section at this spot. Returns what to save, or null if nothing changed. */
     fun fill(x: Float, y: Float, color: Int, pattern: Pattern): Action? {
         if (!isOnPage(x, y)) return null
+        if (kind.isOpen) return fillFreely(x, y, color)
         val mask = maskOf(sections.at(x, y))
         val touched = (0 until paint.tileCount).filter(mask::covers)
         val fill = Paint().apply {
@@ -277,6 +278,39 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         }
         val isChanged = change(touched, emptyList()) { live.replace(paint) }
         return if (isChanged) Action.Fill(Tool.LOOK, x, y, color, pattern.id) else null
+    }
+
+    /** Colors what a child has drawn around this spot, and around its copies. Only in one color, so that it can be filled again. */
+    private fun fillFreely(x: Float, y: Float, color: Int): Action? {
+        val fill = FreeFill(sections.width, sections.height, paint::read)
+        for ((i, copy) in copies.withIndex()) {
+            val copyX = if (i == 0) x else copyX(copy, x, y)
+            val copyY = if (i == 0) y else copyY(copy, x, y)
+            if (isOnPage(copyX, copyY)) fill.add(copyX.toInt(), copyY.toInt())
+        }
+        val bytes = ByteArray(PaintLayer.TILE * PaintLayer.TILE)
+        fun shape(pixels: PixelSet, tile: Int): Bitmap? {
+            if (pixels.mask(paint.left(tile), paint.top(tile), PaintLayer.TILE, bytes) == 0) return null
+            return Bitmap.createBitmap(PaintLayer.TILE, PaintLayer.TILE, Bitmap.Config.ALPHA_8).apply { copyPixelsFromBuffer(ByteBuffer.wrap(bytes)) }
+        }
+        val over = Paint().apply { this.color = color }
+        val remove = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+        val below = Paint().apply {
+            this.color = color
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OVER)
+        }
+        val isChanged = change((0 until paint.tileCount).filter { fill.touches(it) }, emptyList()) {
+            for (tile in 0 until paint.tileCount) {
+                val left = paint.left(tile).toFloat()
+                val top = paint.top(tile).toFloat()
+                shape(fill.under, tile)?.let { paint.canvas(tile).drawBitmap(it, left, top, below) }
+                shape(fill.inside, tile)?.let {
+                    paint.canvas(tile).drawBitmap(it, left, top, remove)
+                    paint.canvas(tile).drawBitmap(it, left, top, over)
+                }
+            }
+        }
+        return if (isChanged) Action.Fill(Tool.LOOK, x, y, color, Pattern.SOLID.id) else null
     }
 
     private class Held(val sticker: Sticker, val color: Int, val size: Int, var x: Float, var y: Float) {

@@ -9,6 +9,7 @@ import android.graphics.PorterDuffXfermode
 import com.ndepetris.coloring.core.PaintTile
 import com.ndepetris.coloring.core.TileCopy
 import java.nio.ByteBuffer
+import java.nio.IntBuffer
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -88,6 +89,13 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
 
     /** The color of one pixel on the page. It is see-through where nothing is painted. */
     fun pixel(x: Int, y: Int): Int = tiles[y / TILE * columns + x / TILE]?.bitmap?.getPixel(x % TILE, y % TILE) ?: Color.TRANSPARENT
+
+    /** Puts the pixels of a tile into [into], or returns false if it is empty. */
+    fun read(tile: Int, into: IntArray): Boolean {
+        val bitmap = tiles[tile]?.bitmap ?: return false
+        bitmap.copyPixelsToBuffer(IntBuffer.wrap(into))
+        return true
+    }
 
     /** The exact pixels of a tile, or null if it is empty. */
     fun copy(tile: Int): ByteArray? = tiles[tile]?.let {

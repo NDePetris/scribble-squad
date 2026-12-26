@@ -181,7 +181,7 @@ class Tray(context: Context, private val page: ColoringView, private val setting
             return colors.fill()
         }
         when (page.tool) {
-            Tool.FILL -> choices.fill(Pattern.values().map(::patternButton))
+            Tool.FILL -> if (page.kind.isOpen) choices.fill() else choices.fill(Pattern.values().map(::patternButton))
             Tool.PATTERN -> choices.fill((Pattern.values().toList() - Pattern.SOLID).map(::patternButton))
             Tool.STICKER -> choices.fill(
                 listOf(kindButton("Stickers", Sticker.CAT), kindButton("Stamps", Sticker.STAR)),

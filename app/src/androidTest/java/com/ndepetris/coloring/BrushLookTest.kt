@@ -58,12 +58,26 @@ class BrushLookTest {
             PATTERN STRIPES 5ca623c6
             PATTERN DOTS bcdd950b
             PATTERN STARS e57bfc23
+            PATTERN HEARTS 0e477928
+            PATTERN CHECKS 57636149
+            PATTERN ZIGZAG 65cae709
+            PATTERN WAVES a9660e81
+            PATTERN FLOWERS 20cc9c8c
+            PATTERN PAWS 317e8786
+            PATTERN GLITTER 591afe4c
             ERASER SOLID f6559e66
             FILL SOLID c98f5763
             FILL RAINBOW e7c62f3f
             FILL STRIPES 2f42565d
             FILL DOTS da3e4c80
             FILL STARS f89e6d84
+            FILL HEARTS 2e2f4929
+            FILL CHECKS 143480fb
+            FILL ZIGZAG 3891768d
+            FILL WAVES cac8f985
+            FILL FLOWERS 72e97e33
+            FILL PAWS 49f371eb
+            FILL GLITTER 759988cb
         """
     }
 }

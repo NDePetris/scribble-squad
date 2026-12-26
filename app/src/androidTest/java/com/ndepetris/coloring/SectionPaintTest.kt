@@ -167,7 +167,7 @@ class SectionPaintTest {
             val y = random.nextInt(SIZE)
             val tool = if (step == 0) Tool.FILL else tools[step % tools.size]
             if (tool == Tool.FILL) {
-                painting.fill(x.toFloat(), y.toFloat(), Color.rgb(step * 8, 90, 200), Pattern.values()[step % 5])
+                painting.fill(x.toFloat(), y.toFloat(), Color.rgb(step * 8, 90, 200), Pattern.values()[step % Pattern.values().size])
             } else {
                 scribble(brush(tool, step % 4, inside = step % 3 != 0), x, y)
             }

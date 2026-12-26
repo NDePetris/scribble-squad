@@ -64,8 +64,8 @@ object Photos {
         try {
             (photos.openOutputStream(photo) ?: throw IOException("Photos can't be written")).use(write)
             if (photos.update(photo, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) != 1) throw IOException("Photos lost the picture")
-        } catch (e: Exception) {
-            photos.delete(photo, null, null)
+        } catch (e: Throwable) {
+            runCatching { photos.delete(photo, null, null) }.onFailure(e::addSuppressed) // The first failure is the one that matters.
             throw e
         }
     }

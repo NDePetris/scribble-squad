@@ -24,7 +24,7 @@ Only approved sheets get into a pack. Each sheet has a review code on the page. 
 
 **Never remove or change what is finished.** Children's pictures need it. The tool never makes a finished page again, and stops if a sheet or pack behind one is gone. Changed art needs a new `id`. To take a pack away from children, add `retired=true` to its `pack.properties`.
 
-Keep the `sheets` and `private-packs` folders safe, but not in this repo: a release needs both.
+Keep the `sheets` and `private-packs` folders safe, but not in this repo: a release needs both. Store them as zip files. Some shared folders add hidden data to PNG files, and then a finished page no longer matches the release list.
 
 ## Fix a sheet
 

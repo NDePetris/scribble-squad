@@ -79,8 +79,8 @@ enum class Pattern(
                 canvas.drawRect(0f, 0f, s / 2, s, paint)
                 canvas.drawRect(0f, 0f, s, s / 2, paint)
             }
-            ZIGZAG -> canvas.drawRows(paint, s) { x -> abs(x % (s / 2) - s / 4) - s / 8 }
-            WAVES -> canvas.drawRows(paint, s) { x -> s / 10 * sin(x / s * 4 * PI).toFloat() }
+            ZIGZAG -> canvas.drawRows(paint, s, Paint.Join.MITER) { x -> abs(x % (s / 2) - s / 4) - s / 8 }
+            WAVES -> canvas.drawRows(paint, s, Paint.Join.ROUND) { x -> s / 9 * sin(x / s * 2 * PI).toFloat() }
             FLOWERS -> for ((x, y) in corners) {
                 for (i in 0 until 5) {
                     val angle = i * 2 * PI / 5 - PI / 2
@@ -102,14 +102,14 @@ enum class Pattern(
     }
 
     /** Two lines across a square of the page, which go on where they left off in the next one. */
-    private fun Canvas.drawRows(paint: Paint, s: Float, height: (Float) -> Float) {
+    private fun Canvas.drawRows(paint: Paint, s: Float, join: Paint.Join, height: (Float) -> Float) {
         val line = Path()
         for (row in listOf(-s / 4, s / 4, s * 3 / 4, s * 5 / 4)) {
             line.moveTo(-8f, row + height(s - 8))
             for (x in 0..s.toInt() + 8 step 4) line.lineTo(x.toFloat(), row + height(x.toFloat()))
         }
         paint.style = Paint.Style.STROKE
-        paint.strokeJoin = Paint.Join.ROUND
+        paint.strokeJoin = join
         paint.strokeWidth = s * 0.15f
         drawPath(line, paint)
     }

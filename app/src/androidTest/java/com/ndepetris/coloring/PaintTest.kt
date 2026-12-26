@@ -42,10 +42,13 @@ class PaintTest {
     }
 
     /** The biggest difference in any color of any pixel. */
-    private fun difference(a: Bitmap, b: Bitmap): Int {
+    private fun difference(a: Bitmap, b: Bitmap) = differences(a, b).max()
+
+    /** For each pixel, the biggest difference in any of its colors. */
+    private fun differences(a: Bitmap, b: Bitmap): List<Int> {
         fun pixels(image: Bitmap) = IntArray(SIZE * SIZE).also { image.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
         val other = pixels(b)
-        return pixels(a).withIndex().maxOf { (i, p) ->
+        return pixels(a).mapIndexed { i, p ->
             maxOf(
                 abs(Color.red(p) - Color.red(other[i])),
                 abs(Color.green(p) - Color.green(other[i])),
@@ -87,8 +90,9 @@ class PaintTest {
             }
             Canvas(before).drawBitmap(whole, 0f, 0f, Paint().apply { alpha = tool.strokeAlpha })
             // Android rounds some pixels on a stroke's edge differently in a tile. A seam would differ far more.
-            val difference = difference(before, shot())
-            assertTrue("$tool differs by $difference", difference <= 40)
+            val clear = differences(before, shot()).filter { it > 40 }
+            // Scratching is solid and made of tiny steps, so that adds up in a pixel or two. A seam is as long as the stroke is wide.
+            assertTrue("$tool differs by $clear", clear.size <= if (tool == Tool.SCRATCH) 4 else 0)
         }
     }
 

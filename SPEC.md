@@ -159,7 +159,8 @@ Rules that protect finished work:
 - A finished page is never made again. The tool refuses to replace it.
 - A pack is never removed. `"retired": true` in `pack.json` takes it away from children, like hiding it in the parent area. Its pages stay in the app, so its pictures can still be opened, colored, replayed, saved to photos and restored. Only Start New is gone.
 - If a pack is missing after all, its pictures stay untouched, and the parent area names the pack.
-- Every release is compared with a list of all page files in the last one. A missing or changed file stops it.
+- Every release is compared with a list of all page files in the last one. A missing or changed file stops it, and so does a `pack.json` or section map that isn't right in every detail.
+- If a damaged pack gets into the app all the same, only its own sheets are missing.
 - An app update never touches saved pictures.
 - Every build gets a higher version number, because Amazon [does not deliver an update without one](https://developer.amazon.com/docs/app-submission/understanding-submission).
 
@@ -209,9 +210,9 @@ Every picture is one folder in the app's private storage. A sheet can have any n
 
 - Every replay lasts 3 to 30 seconds. A few taps are over quickly, and long work is sped up.
 - Pauses and undone steps are skipped. The brushes still get the times that the child's finger took, because the paintbrush width depends on them.
-- The picture is read at one moment, on the saving thread: which actions count, the paint that the log starts from, and the finished picture, which may still be only in memory. Replaying then needs neither the saving thread nor a saver, and changes no file.
+- The picture is read at one moment, on the saving thread: which actions count, the paint that the log starts from, and the finished picture, which may still be only in memory. Replaying then needs neither the saving thread nor a saver, and changes no file. While a picture is still being saved, only the part of its log that is surely saved counts, because a failed write is cut off and repeated. The replay may then miss the newest steps, but it still ends on the right picture.
 - A replay ends on the finished picture, so a later brush change cannot alter finished art. If a part of the way is missing, or the tablet is too slow to show it all in 30 seconds, it goes straight to the finished picture.
-- It stops at once when the child leaves or the app goes to the background.
+- It stops at once when the child leaves or the app goes to the background, also while it is still loading.
 
 **Save to Photos**
 
@@ -223,7 +224,8 @@ Every picture is one folder in the app's private storage. A sheet can have any n
 **Deleting for good**
 
 - Only the parent area can do it, on the saving thread. Right before, it checks again that the picture is still in the trash and that nothing is still being saved in it.
-- Empty Trash skips a picture that is still being saved, and doesn't come back for it later.
+- Empty Trash deletes only the pictures that were there when the parent was asked. It skips one that is still being saved, and doesn't come back for it later.
+- If storage keeps some files of a deleted picture, the app says so, counts them as used, and tries again with the next Empty Trash.
 
 ## Technical approach
 

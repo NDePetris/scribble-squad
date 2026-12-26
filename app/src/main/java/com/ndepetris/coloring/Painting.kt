@@ -57,6 +57,21 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
     private val paper = Paint().apply { color = kind.paper }
 
+    private val symmetry = kind.symmetry
+    private val copies = symmetry.copies
+    private val middleX = sections.width / 2f
+    private val middleY = sections.height / 2f
+
+    /** The parts of the page that have a copy each, reaching far beyond its edges. */
+    private val wedges = symmetry.wedges.map { wedge ->
+        val far = 4f * maxOf(sections.width, sections.height)
+        Path().apply {
+            moveTo(middleX, middleY)
+            for ((x, y) in listOf(wedge.from, wedge.middle, wedge.to)) lineTo(middleX + far * x, middleY + far * y)
+            close()
+        }
+    }
+
     val canUndo get() = history.canUndo
     val canRedo get() = history.canRedo
     val undoBytes get() = history.byteCount
@@ -71,8 +86,13 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         private var count = 0
 
         private val tool = brush.tool
+
+        /** Six soft strokes at once are a lot of work, so there every second dot is left out and the others are stronger. */
+        private val isSparse = tool == Tool.BRUSH && copies.size > 2
         private val fullWidth = tool.widths[brush.size]
-        private val marks = tool.paint(brush.color, brush.pattern, fullWidth)
+        private val marks = tool.paint(brush.color, brush.pattern, fullWidth).apply {
+            if (isSparse) alpha = SPARSE_ALPHA
+        }
         private val mask = if (brush.stayInside && !kind.isOpen) maskOf(sections.at(x, y)) else null
         private val brushWidth = if (tool == Tool.BRUSH) BrushWidth(fullWidth) else null
 
@@ -85,21 +105,39 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         val erases = tool == Tool.ERASER
         val joining = tool.strokePaint()
 
-        private val path = StrokePath(tool.spacing(fullWidth)) { toX, toY ->
+        private val path = StrokePath(tool.spacing(fullWidth) * if (isSparse) 2 else 1) { toX, toY ->
             val width = brushWidth?.next() ?: fullWidth
-            val reach = width / 2 + 1
-            val left = minOf(lastX, toX) - reach
-            val top = minOf(lastY, toY) - reach
-            val right = maxOf(lastX, toX) + reach
-            val bottom = maxOf(lastY, toY) + reach
-            live.tilesIn(left, top, right, bottom) {
-                if (mask == null || mask.covers(it)) tool.mark(live.canvas(it), lastX, lastY, toX, toY, width, marks)
-                if (erases && stickers.has(it)) tool.mark(wiped.canvas(it), lastX, lastY, toX, toY, width, marks)
+            // Where a mark meets its own copies, each stays in its part of the page, or they would make a dark spot.
+            val meets = tool.buildsUp && symmetry.distanceToLine(toX - middleX, toY - middleY) < width / 2 + 1
+            val places = if (meets) symmetry.wedgeOfCopy[symmetry.wedgeOf(toX - middleX, toY - middleY)] else null
+            for ((i, copy) in copies.withIndex()) {
+                val wedge = places?.let { wedges[it[i]] }
+                if (i == 0) mark(lastX, lastY, toX, toY, width, wedge) else mark(copyX(copy, lastX, lastY), copyY(copy, lastX, lastY), copyX(copy, toX, toY), copyY(copy, toX, toY), width, wedge)
             }
             points++
-            fresh.union(left, top, right, bottom)
             lastX = toX
             lastY = toY
+        }
+
+        private fun mark(fromX: Float, fromY: Float, toX: Float, toY: Float, width: Float, wedge: Path?) {
+            val reach = width / 2 + 1
+            val left = minOf(fromX, toX) - reach
+            val top = minOf(fromY, toY) - reach
+            val right = maxOf(fromX, toX) + reach
+            val bottom = maxOf(fromY, toY) + reach
+            live.tilesIn(left, top, right, bottom) {
+                if (mask == null || mask.covers(it)) {
+                    val canvas = live.canvas(it)
+                    if (wedge != null) {
+                        canvas.save()
+                        canvas.clipPath(wedge)
+                    }
+                    tool.mark(canvas, fromX, fromY, toX, toY, width, marks)
+                    if (wedge != null) canvas.restore()
+                }
+                if (erases && stickers.has(it)) tool.mark(wiped.canvas(it), fromX, fromY, toX, toY, width, marks)
+            }
+            fresh.union(left, top, right, bottom)
         }
 
         init {
@@ -137,7 +175,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         fun finish() {
             path.finish()
             // A tap may wobble, which makes a second point.
-            if (points <= 2) repeat(tool.tapMarks - 1) { path.start(lastX, lastY) }
+            if (points <= 2) repeat(tool.tapMarks / (if (isSparse) 2 else 1) - 1) { path.start(lastX, lastY) }
             trim()
         }
 
@@ -157,6 +195,10 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             fresh.setEmpty()
         }
     }
+
+    /** Where a copy of a spot is. */
+    private fun copyX(copy: Placement, x: Float, y: Float) = middleX + copy.x(x - middleX, y - middleY)
+    private fun copyY(copy: Placement, x: Float, y: Float) = middleY + copy.y(x - middleX, y - middleY)
 
     fun startStroke(brush: Brush, x: Float, y: Float, time: Long) {
         stroke = Stroke(brush, x, y, time)
@@ -257,10 +299,27 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         held = null
         if (!isOnPage(done.x, done.y)) return null
         val place = done.place
-        stickers.tilesIn(place.left, place.top, place.right, place.bottom) { done.sticker.draw(live.canvas(it), place, done.color) }
+        for (copy in copies) {
+            // Turned, its corners reach farther.
+            val reach = place.width() / 2 * (abs(copy.xx) + abs(copy.xy))
+            val x = copyX(copy, done.x, done.y)
+            val y = copyY(copy, done.x, done.y)
+            stickers.tilesIn(x - reach, y - reach, x + reach, y + reach) { live.canvas(it).drawCopy(copy) { done.sticker.draw(this, place, done.color) } }
+        }
         val touched = live.used
         val isChanged = change(emptyList(), touched) { live.moveTo(stickers, touched, plain) }
         return if (isChanged) Action.Sticker(Tool.LOOK, done.sticker.id, done.x, done.y, done.size, done.color) else null
+    }
+
+    /** Draws something where a copy of it belongs, turned or reflected like the copy. */
+    private inline fun Canvas.drawCopy(copy: Placement, draw: Canvas.() -> Unit) {
+        if (copy === copies[0]) return draw()
+        save()
+        translate(middleX, middleY)
+        concat(Matrix().apply { setValues(floatArrayOf(copy.xx, copy.xy, 0f, copy.yx, copy.yy, 0f, 0f, 0f, 1f)) })
+        translate(-middleX, -middleY)
+        draw()
+        restore()
     }
 
     /** Opens a saved picture on this blank page. Its strokes go through the same code as a child's. They can't be undone. */
@@ -398,7 +457,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         } else {
             stickers.drawOn(canvas, plain)
         }
-        held?.run { sticker.draw(canvas, place, color) }
+        held?.run { for (copy in copies) canvas.drawCopy(copy) { sticker.draw(this, place, color) } }
     }
 
     /** The whole page: paper, paint, the printed lines above or below the paint, and stickers on top. */
@@ -413,6 +472,9 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     companion object {
         /** Points of a stroke to paint before looking whether someone wants to stop. */
         private const val MOST_AT_ONCE = 500
+
+        /** One dot of this covers as much as two ordinary ones of the soft brush. */
+        private const val SPARSE_ALPHA = 106
 
         /** How far around a spot to look for its color, in page pixels. */
         private const val PICK_REACH = 4

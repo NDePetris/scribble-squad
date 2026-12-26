@@ -46,6 +46,9 @@ enum class Tool(
     /** Whether it paints wherever the finger goes. */
     val isBrush get() = this != FILL && this != STICKER
 
+    /** Whether marks that lie on each other make a stroke darker. */
+    val buildsUp get() = this == PENCIL || this == BRUSH
+
     /** How far apart the points of a stroke are. */
     fun spacing(width: Float) = width * spacing
 

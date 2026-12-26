@@ -26,8 +26,15 @@ class Settings(context: Context) {
         get() = saved.getBoolean("testing", false)
         set(value) = saved.edit().putBoolean("testing", value).apply()
 
+    /** The colors that a child has mixed, the newest first. */
+    val mixedColors: List<Int> get() = saved.getString("mixedColors", null).orEmpty().split(' ').mapNotNull(String::toIntOrNull)
+
+    /** Pictures hold the colors themselves, so forgetting an old one here changes none of them. */
+    fun keepMixed(color: Int) = saved.edit().putString("mixedColors", (listOf(color) + (mixedColors - color)).take(MOST_MIXED).joinToString(" ")).apply()
+
     companion object {
         const val NAME = "settings"
+        const val MOST_MIXED = 12
     }
 }
 

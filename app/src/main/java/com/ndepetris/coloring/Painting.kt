@@ -160,6 +160,29 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
 
     fun isOnPage(x: Float, y: Float) = x >= 0 && y >= 0 && x < sections.width && y < sections.height
 
+    /**
+     * The color that a child sees at this spot of the page, without the printed lines. Grainy and soft paint differs
+     * from pixel to pixel, so there it is the average of a small spot.
+     */
+    fun colorAt(x: Float, y: Float): Int {
+        val middleX = x.toInt()
+        val middleY = y.toInt()
+        val middle = seen(middleX, middleY)
+        val spot = ArrayList<Int>()
+        for (spotY in middleY - PICK_REACH..middleY + PICK_REACH) {
+            for (spotX in middleX - PICK_REACH..middleX + PICK_REACH) if (isOnPage(spotX.toFloat(), spotY.toFloat())) spot += seen(spotX, spotY)
+        }
+        if (spot.count { it == middle } * 3 > spot.size) return middle // Flat paint, maybe with an edge close by.
+        return Color.rgb(spot.sumOf(Color::red) / spot.size, spot.sumOf(Color::green) / spot.size, spot.sumOf(Color::blue) / spot.size)
+    }
+
+    /** One pixel of the paint, on white paper. */
+    private fun seen(x: Int, y: Int): Int {
+        val color = paint.pixel(x, y)
+        fun onPaper(part: Int) = (part * Color.alpha(color) + 255 * (255 - Color.alpha(color))) / 255
+        return Color.rgb(onPaper(Color.red(color)), onPaper(Color.green(color)), onPaper(Color.blue(color)))
+    }
+
     /** Replaces everything painted in the section at this spot. Returns what to save, or null if nothing changed. */
     fun fill(x: Float, y: Float, color: Int, pattern: Pattern): Action? {
         if (!isOnPage(x, y)) return null
@@ -298,6 +321,9 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     companion object {
         /** Points of a stroke to paint before looking whether someone wants to stop. */
         private const val MOST_AT_ONCE = 500
+
+        /** How far around a spot to look for its color, in page pixels. */
+        private const val PICK_REACH = 4
         private val PAPER = Paint().apply { color = Color.WHITE }
         private val INK = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
 

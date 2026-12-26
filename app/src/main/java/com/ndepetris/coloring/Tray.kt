@@ -21,15 +21,21 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * Every button of the coloring screen: a strip of patterns and colors that scrolls, then sizes and switches, and the
+ * Every button of the coloring screen: a strip of patterns, colors and ways to find more colors that scrolls, then sizes and switches, and the
  * squad at the edge of the screen, between the ways home and to hide it all.
  */
 @SuppressLint("ViewConstructor") // Only made in code.
-class Tray(context: Context, private val page: ColoringView, private val home: () -> Unit, private val hide: () -> Unit) : LinearLayout(context) {
+class Tray(context: Context, private val page: ColoringView, private val settings: Settings, private val home: () -> Unit, private val hide: () -> Unit) : LinearLayout(context) {
     private val buttons = mutableListOf<TrayButton>()
     private val recent = mutableListOf<Int>()
     private val strip = LinearLayout(context)
     private val stripButtons = mutableListOf<TrayButton>()
+    internal var mixer: Mixer? = null
+        private set
+
+    init {
+        page.onPicked = { useNew(page.color) }
+    }
 
     /** Upright beside the page in landscape, and lying below it in portrait. */
     fun arrange(upright: Boolean) {
@@ -50,13 +56,32 @@ class Tray(context: Context, private val page: ColoringView, private val home: (
 
     /** Call this after painting. It may have used a new color, or changed what can be undone. */
     fun painted(usedColor: Boolean) {
-        if (usedColor && recent.firstOrNull() != page.color) {
-            recent.remove(page.color)
-            recent.add(0, page.color)
-            if (recent.size > MOST_RECENT) recent.removeAt(MOST_RECENT)
-            fillStrip()
-        }
+        if (usedColor && recent.firstOrNull() != page.color) useNew(page.color) else refresh()
+    }
+
+    /** Chooses a color and puts it first among the recent ones. */
+    private fun useNew(color: Int) {
+        page.color = color
+        recent.remove(color)
+        recent.add(0, color)
+        if (recent.size > MOST_RECENT) recent.removeAt(MOST_RECENT)
+        fillStrip()
         refresh()
+    }
+
+    private fun openMixer() {
+        page.isPicking = false
+        mixer = Mixer(context, page.color) { color ->
+            settings.keepMixed(color)
+            page.color = color
+            fillStrip()
+            refresh()
+        }.apply { show() }
+    }
+
+    /** The screen is going away. */
+    fun closeMixer() {
+        mixer?.dismiss()
     }
 
     private fun toolLine() = listOf(button("Home", R.drawable.ic_home, action = home)) + Tool.values().map { tool ->
@@ -106,7 +131,7 @@ class Tray(context: Context, private val page: ColoringView, private val home: (
         buttons += line
     }
 
-    /** Patterns if the tool has them, then recent colors, then all colors. */
+    /** Patterns if the tool has them, then the mixer and the eyedropper, then mixed, recent and all colors. */
     private fun fillStrip() {
         strip.removeAllViews()
         stripButtons.clear()
@@ -116,6 +141,8 @@ class Tray(context: Context, private val page: ColoringView, private val home: (
             else -> emptyList()
         }
         addToStrip(patterns.map(::patternButton))
+        addToStrip(listOf(button("Mix", R.drawable.ic_mix, action = ::openMixer), button("Pick", R.drawable.ic_pick, { page.isPicking }) { page.isPicking = !page.isPicking }))
+        addToStrip(settings.mixedColors.map { color -> colorButton("My color", color) })
         addToStrip(recent.map { color -> colorButton("Recent color", color) })
         addToStrip(COLORS.map { (name, color) -> colorButton(name, color) })
     }
@@ -198,6 +225,11 @@ class TrayButton(
         }
         setOnClickListener { action() }
         refresh()
+    }
+
+    fun recolor(color: Int) {
+        face.paint.color = color
+        invalidate()
     }
 
     /** The label sits at the bottom, and the art takes the room above it. */

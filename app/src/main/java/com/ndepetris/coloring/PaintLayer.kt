@@ -80,6 +80,9 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
     /** Emptied tiles are kept for the next stroke, so drawing doesn't keep asking for memory. */
     fun clear() = tiles.indices.forEach(::empty)
 
+    /** The color of one pixel on the page. It is see-through where nothing is painted. */
+    fun pixel(x: Int, y: Int): Int = tiles[y / TILE * columns + x / TILE]?.bitmap?.getPixel(x % TILE, y % TILE) ?: Color.TRANSPARENT
+
     /** The exact pixels of a tile, or null if it is empty. */
     fun copy(tile: Int): ByteArray? = tiles[tile]?.let {
         ByteArray(TILE_BYTES).also { pixels -> it.bitmap.copyPixelsToBuffer(ByteBuffer.wrap(pixels)) }

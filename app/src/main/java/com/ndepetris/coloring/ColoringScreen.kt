@@ -18,7 +18,7 @@ class OpenPicture(
 class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen(main) {
     private val saver = open.saver
     val page = ColoringView(main, open.lines, open.painting)
-    private val tray = Tray(main, page, home = main::goHome, hide = { showTray(false) })
+    internal val tray = Tray(main, page, main.settings, home = main::goHome, hide = { showTray(false) })
     private val readout = if (main.settings.isTesting) TestReadout(main, page, saver) else null
 
     /** Sits exactly where the hide button was, so a second tap brings the tray back and can't paint. */
@@ -109,6 +109,7 @@ class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen
         page.removeCallbacks(savePaint)
         page.saver = null
         page.onPainted = {}
+        tray.closeMixer()
         saver.close(if (saver.isPaintBehind) open.painting.copyPaint() else null)
         readout?.stop()
     }

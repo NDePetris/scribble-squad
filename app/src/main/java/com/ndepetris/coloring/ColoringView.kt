@@ -29,7 +29,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     var color = Color.BLACK
     var fillPattern = Pattern.SOLID
     var brushPattern = Pattern.RAINBOW
-    var sticker = Sticker.STAR
+    var sticker = Sticker.PENCIL
     var stayInside = true
     var linesOnTop = true
         set(value) {

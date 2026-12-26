@@ -66,24 +66,20 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
 
     /** Adds this layer's paint to the given tiles of another one, and leaves this one empty. */
     fun moveTo(other: PaintLayer, onto: Iterable<Int>, paint: Paint) {
-        copyTo(other, onto, paint)
+        drawOnto(other, onto, paint)
         clear()
     }
 
-    /** Draws this layer onto what the other one already has, and keeps it. */
-    fun copyTo(other: PaintLayer, onto: Iterable<Int>, paint: Paint) {
+    private fun drawOnto(other: PaintLayer, onto: Iterable<Int>, paint: Paint) {
         for (i in onto) {
             val tile = tiles[i] ?: continue
             other.canvas(i).drawBitmap(tile.bitmap, left(i).toFloat(), top(i).toFloat(), paint)
         }
     }
 
-    /** Takes the other layer's paint away wherever this one is solid. */
-    fun removeFrom(other: PaintLayer, onto: Iterable<Int>) = copyTo(other, onto, REMOVE)
-
     /** Like [moveTo], but wherever this layer is solid, the other one's paint goes first. */
     fun replace(other: PaintLayer) {
-        removeFrom(other, used)
+        drawOnto(other, used, REMOVE)
         moveTo(other, used, PLAIN)
     }
 

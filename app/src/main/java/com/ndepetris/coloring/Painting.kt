@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import com.ndepetris.coloring.core.Action
 import com.ndepetris.coloring.core.BrushWidth
@@ -25,11 +23,14 @@ data class Brush(val tool: Tool, val color: Int, val pattern: Pattern, val size:
 class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST_UNDO_BYTES) {
     private val paint = PaintLayer(sections.width, sections.height)
 
-    /** Stickers, and whatever was painted on them. It lies above the printed lines. */
+    /** Stickers lie above the paint and the printed lines. Only another sticker or the eraser changes them. */
     private val stickers = PaintLayer(sections.width, sections.height)
 
     /** The stroke being drawn. It joins the paint when it is finished. */
     private val live = PaintLayer(sections.width, sections.height)
+
+    /** Where the eraser went over stickers. Staying inside doesn't hold it back there, so it can differ from [live]. */
+    private val wiped = PaintLayer(sections.width, sections.height)
     private var stroke: Stroke? = null
 
     /** The sticker under the finger. */
@@ -47,7 +48,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     val canRedo get() = history.canRedo
     val undoBytes get() = history.byteCount
     val isPackingUndo get() = history.isPacking
-    val paintBytes get() = paint.byteCount + stickers.byteCount + live.byteCount + (lastMask?.byteCount ?: 0) + sections.width * sections.height * 2
+    val paintBytes get() = paint.byteCount + stickers.byteCount + live.byteCount + wiped.byteCount + (lastMask?.byteCount ?: 0) + sections.width * sections.height * 2
 
     private inner class Stroke(private val brush: Brush, private var x: Float, private var y: Float, private var time: Long) {
         /** What the stroke is made from, for saving it. */
@@ -71,9 +72,6 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         val erases = tool == Tool.ERASER
         val joining = tool.strokePaint()
 
-        /** On a sticker, paint shows only where the sticker is. */
-        val joiningSticker = tool.strokePaint().apply { if (!erases) xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
-
         private val path = StrokePath(tool.spacing(fullWidth)) { toX, toY ->
             val width = brushWidth?.next() ?: fullWidth
             val reach = width / 2 + 1
@@ -83,6 +81,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             val bottom = maxOf(lastY, toY) + reach
             live.tilesIn(left, top, right, bottom) {
                 if (mask == null || mask.covers(it)) tool.mark(live.canvas(it), lastX, lastY, toX, toY, width, marks)
+                if (erases && stickers.has(it)) tool.mark(wiped.canvas(it), lastX, lastY, toX, toY, width, marks)
             }
             points++
             fresh.union(left, top, right, bottom)
@@ -161,10 +160,10 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         stroke = null
         // There is nothing to erase from an empty tile.
         val touched = if (done.erases) live.used.intersect(paint.used.toSet()) else live.used
-        val touchedStickers = live.used.intersect(stickers.used.toSet())
+        val touchedStickers = wiped.used
         val isChanged = change(touched, touchedStickers) {
-            live.copyTo(stickers, touchedStickers, done.joiningSticker)
             live.moveTo(paint, touched, done.joining)
+            wiped.moveTo(stickers, touchedStickers, done.joining)
         }
         return if (isChanged) done.toAction() else null
     }
@@ -173,6 +172,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         stroke = null
         held = null
         live.clear()
+        wiped.clear()
     }
 
     fun isOnPage(x: Float, y: Float) = x >= 0 && y >= 0 && x < sections.width && y < sections.height
@@ -202,7 +202,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         return over(stickers.pixel(x, y), over(paint.pixel(x, y), Color.WHITE))
     }
 
-    /** Replaces everything painted in the section at this spot. Returns what to save, or null if nothing changed. */
+    /** Replaces all paint in the section at this spot. Returns what to save, or null if nothing changed. */
     fun fill(x: Float, y: Float, color: Int, pattern: Pattern): Action? {
         if (!isOnPage(x, y)) return null
         val mask = maskOf(sections.at(x, y))
@@ -216,11 +216,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             canvas.drawPaint(fill)
             mask.trim(canvas, tile)
         }
-        val touchedStickers = stickers.used.filter(mask::covers)
-        val isChanged = change(touched, touchedStickers) {
-            live.removeFrom(stickers, touchedStickers)
-            live.replace(paint)
-        }
+        val isChanged = change(touched, emptyList()) { live.replace(paint) }
         return if (isChanged) Action.Fill(Tool.LOOK, x, y, color, pattern.id) else null
     }
 
@@ -378,13 +374,13 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         }
     }
 
-    /** What lies above the printed lines: the stickers, with the part of a stroke that is on them. */
+    /** What lies above the printed lines. */
     private fun drawStickers(canvas: Canvas) {
         val current = stroke
-        if (current != null && live.used.any(stickers::has)) { // Its own layer, so the stroke can only reach the stickers.
+        if (current != null && wiped.used.isNotEmpty()) { // Its own layer, so erasing can't reach the page below.
             canvas.saveLayer(0f, 0f, sections.width.toFloat(), sections.height.toFloat(), null)
             stickers.drawOn(canvas, plain)
-            live.drawOn(canvas, current.joiningSticker)
+            wiped.drawOn(canvas, current.joining)
             canvas.restore()
         } else {
             stickers.drawOn(canvas, plain)

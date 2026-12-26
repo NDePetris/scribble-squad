@@ -20,7 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Stickers lie above the printed lines, and then act like paint. The page has a line down the middle, at x = 300. */
+/** Stickers lie above the paint and the printed lines, and only the eraser changes them. The page has a line down the middle, at x = 300. */
 class StickerTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val sections = SectionMap(SIZE, SIZE, ShortArray(SIZE * SIZE) { if (it % SIZE < 300) 1 else 2 })
@@ -102,20 +102,27 @@ class StickerTest {
         assertTrue(painting.canUndo)
     }
 
+    /** The sticker tiles, without the paint. */
+    private fun stickerPixels() = painting.copyPaint().filter { it.index >= 9 }.associate { tile ->
+        tile.index to ByteArray(PaintLayer.TILE_BYTES).also(tile::read).toList()
+    }
+
     @Test
-    fun paintOnAStickerShowsAndUndoes() {
+    fun strokesGoUnderAStickerThatIsAlreadyThere() {
         stick(300f, 300f)
-        val before = shot()
-        stroke(Tool.PATTERN, Color.BLUE, 200f, 300f, 400f, 300f, finish = false)
-        val live = shot()
-        assertEquals("while drawing", Color.BLUE, live.at(300, 300))
-        assertEquals("the line beside the sticker still covers paint", Color.BLUE, live.at(210, 300))
-        painting.finishStroke()
-        val after = shot()
-        assertEquals(Color.BLUE, after.at(300, 300))
-        assertEquals("only the paint below the line", Color.RED, after.at(300, 260))
-        assertTrue(painting.undo())
-        assertArrayEquals(before, shot())
+        val sticker = stickerPixels()
+        for (tool in Tool.values().filter { it.isBrush && it != Tool.ERASER }) {
+            stroke(tool, Color.BLUE, 100f, 300f, 500f, 300f, finish = false)
+            assertEquals("$tool while drawing", Color.RED, shot().at(300, 300))
+            assertNotEquals("$tool beside it", Color.WHITE, shot().at(120, 300))
+            painting.finishStroke()
+            assertEquals(tool.label, Color.RED, shot().at(300, 300))
+            assertEquals("$tool changed the sticker", sticker, stickerPixels())
+            assertTrue(painting.undo())
+        }
+        stroke(Tool.PATTERN, Color.BLUE, 100f, 300f, 500f, 300f)
+        val below = Painting(sections).apply { show(painting.copyPaint().filter { it.index < 9 }) }
+        assertEquals("the paint goes on below", Color.BLUE, shot(below).at(280, 300))
     }
 
     @Test
@@ -127,26 +134,75 @@ class StickerTest {
     }
 
     @Test
-    fun theEraserTakesStickersOffAndTheLinesComeBack() {
+    fun fillGoesUnderAStickerToo() {
         stick(300f, 300f)
-        stroke(Tool.ERASER, 0, 200f, 300f, 400f, 300f, finish = false)
-        assertEquals("while erasing", Color.BLACK, shot().at(300, 300))
-        painting.finishStroke()
-        assertEquals(Color.BLACK, shot().at(300, 300))
-        assertEquals(Color.WHITE, shot().at(270, 300))
-        assertTrue(painting.undo())
-        assertEquals(Color.RED, shot().at(300, 300))
+        val sticker = stickerPixels()
+        painting.fill(50f, 50f, Color.GREEN, Pattern.SOLID)
+        assertEquals(sticker, stickerPixels())
+        assertEquals(Color.RED, shot().at(280, 300))
+        assertEquals("beside it", Color.GREEN, shot().at(100, 300))
+        painting.fill(200f, 300f, Color.BLUE, Pattern.SOLID) // The tap itself is on the sticker.
+        assertEquals(sticker, stickerPixels())
+        assertEquals(Color.BLUE, shot().at(100, 300))
     }
 
     @Test
-    fun fillClearsTheStickerInsideItsSection() {
+    fun aNewStickerCoversAnOlderOne() {
         stick(300f, 300f)
-        painting.fill(50f, 50f, Color.GREEN, Pattern.SOLID)
-        val after = shot()
-        assertEquals("the filled side", Color.GREEN, after.at(280, 300))
-        assertEquals("the other side", Color.RED, after.at(320, 300))
+        page.color = Color.BLUE
+        stick(340f, 300f)
+        assertEquals(Color.BLUE, shot().at(340, 300))
+        assertEquals("what sticks out", Color.RED, shot().at(195, 270))
         assertTrue(painting.undo())
-        assertEquals(Color.RED, shot().at(280, 300))
+        assertEquals(Color.RED, shot().at(340, 300))
+    }
+
+    /** The whole path takes stickers off, but only the section where it began loses paint. Both are one step. */
+    @Test
+    fun theEraserCutsStickersAcrossSectionsAndPaintInside() {
+        painting.fill(50f, 50f, Color.GREEN, Pattern.SOLID)
+        painting.fill(500f, 50f, Color.BLUE, Pattern.SOLID)
+        stick(300f, 300f)
+        val before = shot()
+        stroke(Tool.ERASER, 0, 100f, 300f, 480f, 300f, 520f, 300f, inside = true, finish = false)
+        val live = shot()
+        painting.finishStroke()
+        val after = shot()
+        for (now in listOf(live, after)) {
+            assertEquals("paint where it began", Color.WHITE, now.at(120, 300))
+            assertEquals("paint and sticker where it began", Color.WHITE, now.at(270, 300))
+            assertEquals("the line comes back", Color.BLACK, now.at(300, 300))
+            assertEquals("the sticker goes in the other section, and its paint stays", Color.BLUE, now.at(340, 300))
+            assertEquals(Color.BLUE, now.at(480, 300))
+            assertEquals("the rest of the sticker stays", Color.RED, now.at(270, 350))
+            assertEquals(Color.RED, now.at(340, 250))
+        }
+        assertTrue(painting.undo())
+        assertArrayEquals("one step brings back both", before, shot())
+        assertTrue(painting.redo())
+        assertArrayEquals(after, shot())
+
+        painting.undo()
+        stroke(Tool.ERASER, 0, 100f, 300f, 500f, 300f)
+        assertEquals("without staying inside, paint goes too", Color.WHITE, shot().at(340, 300))
+        painting.undo()
+        stroke(Tool.ERASER, 0, 100f, 300f, 500f, 300f, finish = false)
+        painting.cancelStroke()
+        assertArrayEquals("a second finger changes nothing", before, shot())
+    }
+
+    @Test
+    fun erasingOnlyAStickerIsAStep() {
+        stick(300f, 300f)
+        val before = shot()
+        stroke(Tool.ERASER, 0, 256f, 256f, 257f, 257f, inside = true) // Where four tiles meet.
+        for ((x, y) in listOf(250 to 250, 260 to 250, 250 to 260, 260 to 260)) assertEquals("$x, $y", Color.WHITE, shot().at(x, y))
+        assertTrue(painting.undo())
+        assertArrayEquals(before, shot())
+        assertTrue(painting.undo())
+        assertTrue(stickerPixels().isEmpty())
+        stroke(Tool.ERASER, 0, 256f, 256f, 257f, 257f)
+        assertFalse("nothing left to erase", painting.canUndo)
     }
 
     /** All the way through storage, a preview's tiles and a replay. */
@@ -175,8 +231,9 @@ class StickerTest {
             page.moveStroke(500f, 250f, 50)
             page.finishStroke()
             page.tool = Tool.ERASER
+            page.stayInside = true
             page.startStroke(200f, 200f, 0)
-            page.moveStroke(220f, 330f, 50)
+            page.moveStroke(420f, 330f, 50)
             page.finishStroke()
             val expected = shot()
             fun reopened() = onThread { Painting(sections).apply { open(store.openLatest(sheet)) } }

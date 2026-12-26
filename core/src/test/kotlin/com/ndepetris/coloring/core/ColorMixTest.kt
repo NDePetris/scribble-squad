@@ -47,9 +47,13 @@ class ColorMixTest {
             assertEquals(other, ColorMix.mix(one, other, 1f))
             for (i in 0..10) assertEquals(0xFF, ColorMix.mix(one, other, i / 10f) ushr 24)
         }
-        for (color in listOf(red, yellow, white, black)) {
-            val same = mix(color, color)
-            assertTrue(abs(r(same) - r(color)) <= 1 && abs(g(same) - g(color)) <= 1 && abs(b(same) - b(color)) <= 1, "a color mixed with itself")
+    }
+
+    @Test
+    fun `a color mixed with itself stays exactly the same`() {
+        val custom = listOf(rgb(0, 0, 0), rgb(1, 0, 0), rgb(0, 0, 3), rgb(9, 9, 9), rgb(127, 128, 129), rgb(83, 7, 201), mix(yellow, blue), ColorMix.shade(red, -1f))
+        for (color in listOf(red, yellow, blue, green, white, black) + custom) {
+            for (i in 0..20) assertEquals(color, ColorMix.mix(color, color, i / 20f), Integer.toHexString(color))
         }
     }
 

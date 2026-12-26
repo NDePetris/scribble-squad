@@ -31,7 +31,7 @@ If something is blocked, try the matching setting in the Amazon Kids parent sett
 
 "Decoded" means the app read the whole image, not only its size. The camera check asks for a full-size photo, written to the app's own storage, which is what release 1.1 needs.
 
-## Drawing speed, memory, saving, replay and photos (steps 2 to 7)
+## Drawing speed, memory, saving, replay and photos (steps 2 to 7, and stickers)
 
 In the parent area, turn on **Show the numbers while coloring and replaying**. It stays on until you turn it off. While it is on, a photo that can't be saved also shows the reason. Then open a sheet. The June 2022 tablet is the one that decides.
 
@@ -44,7 +44,8 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 7. Close the app from the list of recent apps while you are coloring, and open it again. The picture must be the first one on Home, except for the last second or two. Open it and tap **Memory** for the time that took.
 8. Color a few sheets, then look through My Pictures. Do the small pictures appear quickly, and does scrolling stay smooth?
 9. Play the picture from step 3. At the end, numbers appear at the top. Take a photo, tap **Play Again** until it says "Play 5", and take another photo. **The finished picture must be on screen within 32 seconds, and 2 of 3 frame bitmaps must be free. From play 1 to play 5, app memory should grow by less than 20 MB.** Then play a picture with only a few taps.
-10. Tap **Photo** on a picture, allow access if asked, and look for it in the child's Photos.
+10. Take a sheet and fill its background with glitter. Scribble over the whole page with the largest pencil, and then cover all of it with XL stickers. Tap **Restart**. For two minutes, draw long strokes with every brush, erase across the stickers with stay inside on and off, and fill the background twice. Lift your finger, wait two seconds and tap **Memory**. Take a photo. **At least 95.0% of frames must be under 33 ms, and no fill may be slow or unreported.** Leave the picture and open it again: every sticker must be there. **Do this on the June 2022 tablet before release 1.2 goes to the children.**
+11. Tap **Photo** on a picture, allow access if asked, and look for it in the child's Photos.
 
 | | June 2022 tablet | July 2023 tablet |
 | --- | --- | --- |
@@ -53,6 +54,9 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 | Fills: made, measured, slow, unreported, slowest | | |
 | Memory after opening: app, native, graphics, page, undo | | |
 | Memory after 10 minutes: app, native, graphics, page, undo | | |
+| Page covered with stickers: frames under 33 ms, slowest, unreported | | |
+| Page covered with stickers, fills: made, measured, slow, unreported, slowest | | |
+| Page covered with stickers, memory: app, native, graphics, page, undo | | |
 | Saving after 10 minutes: safe actions, slowest, paint copy | | |
 | Time to open the picture again. The target is under 2,000 ms | | |
 | Do My Pictures appear quickly and scroll smoothly? | | |
@@ -74,7 +78,7 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 - "App" is all the memory the app uses. "Native" holds the pictures, and "graphics" is the screen chip's share. Some tablets report graphics as 0.
 - A replay shows two times. The first is until the strokes stopped, at most 30 seconds. The second is until the finished picture was on the screen. Under about 15 pictures per second it looks jumpy.
 - A fill is timed from lifting the finger to the fill being on the screen, and is slow from 200 ms. If Android never reports it, it is "unreported" and doesn't pass, because nobody knows how long it took.
-- "Page" is what the canvas should need: up to about 36 MB on this sheet (12 for paint, 12 for the stroke being drawn, 6 for sections, 3 for lines and up to 3 for staying inside).
+- "Page" is what the canvas should need: up to about 36 MB on this sheet (12 for paint, 12 for the stroke being drawn, 6 for sections, 3 for lines and up to 3 for staying inside). Stickers add up to 12 MB, and erasing them up to 12 more, so a page covered with stickers may need about 60 MB.
 - "Undo" is the copies that undo and redo use, and the most they may use: 64 MB, or a third of what the tablet allows one app if that is less.
 
 **Resting hands**

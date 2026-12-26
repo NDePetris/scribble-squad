@@ -13,7 +13,7 @@ object ColorMix {
      */
     fun mix(one: Int, other: Int, share: Float): Int {
         if (share <= 0) return solid(one)
-        if (share >= 1) return solid(other)
+        if (share >= 1 || solid(one) == solid(other)) return solid(other)
         val from = parts(one)
         val to = parts(other)
         val mixed = FloatArray(3) { max(from[it], DARKEST).pow(1 - share) * max(to[it], DARKEST).pow(share) }

@@ -819,6 +819,8 @@ class PictureStoreTest {
         picture.saver.savePaint(listOf(tile(0), tile(2 * count - 1)))
         settle()
         val pixels = ByteArray(PaintTile.BYTES)
+        fun format(number: Int) = String(File(picture.folder, "paint-$number.bin").readBytes().copyOfRange(8, 12))
+        assertEquals("SSP2", format(2))
         val saved = thread.submit<Picture> { store().openLatest(sheet) }.get()
         assertEquals(listOf(0, 2 * count - 1), saved.tiles.map { it.index })
         saved.tiles.last().read(pixels)
@@ -829,6 +831,12 @@ class PictureStoreTest {
         val undone = ArrayList<Action>()
         thread.submit<Picture> { store().openLatest(sheet) }.get().replay { undone += it }
         assertTrue(undone.single() is Action.Stroke)
+
+        picture.saver.savePaint(listOf(tile(0), tile(count - 1)))
+        settle()
+        assertEquals("SSP1", format(3), "without stickers, the format from before")
+        assertEquals(listOf(0, count - 1), thread.submit<Picture> { store().openLatest(sheet) }.get().tiles.map { it.index })
+        picture.saver.painted(stroke(2))
 
         picture.saver.savePaint(listOf(tile(2 * count))) // No such place, so older paint and the log are used.
         settle()

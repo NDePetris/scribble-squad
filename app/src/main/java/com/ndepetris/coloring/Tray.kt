@@ -22,9 +22,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * Every button of the coloring screen: a strip of patterns or stickers if the tool has them, a strip of colors, which
- * both scroll, then sizes and switches, and the
- * squad at the edge of the screen, between the ways home and to hide it all.
+ * Every button of the coloring screen: a strip of patterns, stickers or stamps if the tool has them, a strip of colors,
+ * which both scroll, then sizes and switches, and the squad at the edge of the screen, between the ways home and to hide
+ * it all.
  */
 @SuppressLint("ViewConstructor") // Only made in code.
 class Tray(context: Context, private val page: ColoringView, private val settings: Settings, private val home: () -> Unit, private val hide: () -> Unit) : LinearLayout(context) {
@@ -32,6 +32,9 @@ class Tray(context: Context, private val page: ColoringView, private val setting
     private val recent = mutableListOf<Int>()
     private val choices = Strip()
     private val colors = Strip()
+
+    /** What was chosen among the stamps while stickers show, and the other way around. */
+    private var otherSticker = Sticker.STAR
     internal var mixer: Mixer? = null
         private set
 
@@ -168,7 +171,10 @@ class Tray(context: Context, private val page: ColoringView, private val setting
         when (page.tool) {
             Tool.FILL -> choices.fill(Pattern.values().map(::patternButton))
             Tool.PATTERN -> choices.fill((Pattern.values().toList() - Pattern.SOLID).map(::patternButton))
-            Tool.STICKER -> Sticker.values().partition { it.isStamp }.let { (stamps, others) -> choices.fill(stamps.map(::stickerButton), others.map(::stickerButton)) }
+            Tool.STICKER -> choices.fill(
+                listOf(kindButton("Stickers", Sticker.CAT), kindButton("Stamps", Sticker.STAR)),
+                Sticker.values().filter { it.isStamp == page.sticker.isStamp }.map(::stickerButton),
+            )
             else -> choices.fill()
         }
         colors.fill(
@@ -177,6 +183,19 @@ class Tray(context: Context, private val page: ColoringView, private val setting
             recent.map { color -> colorButton("Recent color", color) },
             COLORS.map { (name, color) -> colorButton(name, color) },
         )
+    }
+
+    /** Shows only the stickers, or only the stamps. */
+    private fun kindButton(name: String, example: Sticker): TrayButton {
+        val art = BitmapDrawable(resources, example.small)
+        if (example.isStamp) art.setTint(INK)
+        return TrayButton(context, name, { page.sticker.isStamp == example.isStamp }, art = art) {
+            if (page.sticker.isStamp != example.isStamp) {
+                page.sticker = otherSticker.also { otherSticker = page.sticker }
+                fillStrips()
+                choices.toStart()
+            }
+        }
     }
 
     /** Stamps show the color that they would have. */

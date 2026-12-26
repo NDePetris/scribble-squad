@@ -1,14 +1,15 @@
 package com.ndepetris.coloring.packtool
 
+import com.ndepetris.coloring.core.SectionMap
+import com.ndepetris.coloring.core.SheetProcessor
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipFile
 import javax.imageio.ImageIO
+import kotlin.math.roundToInt
 
 private const val PLACE = "assets/packs/"
-
-/** One page as `pack.json` has it, also in the packs that were made before this tool. */
-private val PAGE = Regex("""\{\s*"id": "([^"]+)",\s*"title": "((?:[^"\\]|\\.)*)",\s*"width": (\d+),\s*"height": (\d+)""")
 
 /**
  * Looks inside a finished app. Every page must be whole, every page of the [last] release must still be there without a
@@ -21,27 +22,32 @@ fun checkRelease(apk: File, last: File?, packs: File?, new: File?) {
     ZipFile(apk).use { zip ->
         fun read(name: String) = zip.getEntry(PLACE + name)?.let { zip.getInputStream(it).use { input -> input.readBytes() } }
         val names = zip.entries().asSequence().filter { !it.isDirectory && it.name.startsWith(PLACE) }.map { it.name.removePrefix(PLACE) }.toList()
-        val ids = HashSet<String>()
-        for (pack in names.filter { it.endsWith("/pack.json") }) {
-            for (page in PAGE.findAll(read(pack)!!.decodeToString())) {
-                val (id, _, width, height) = page.destructured
+        val packFiles = names.filter { it.endsWith("/pack.json") && it.count { c -> c == '/' } == 1 }
+        for (pack in packFiles) {
+            val pages = try {
+                readPack(pack.substringBefore('/'), read(pack)!!.decodeToString(throwOnInvalidSequence = true))
+            } catch (e: Problem) {
+                problems += e.message!!
+                continue
+            } catch (_: CharacterCodingException) {
+                problems += "$pack isn't UTF-8"
+                continue
+            }
+            for (page in pages) {
                 pageCount++
-                if (!ids.add(id)) problems += "$id is there twice"
-                if (id.substringBefore('/') != pack.substringBefore('/')) problems += "$id is in the wrong pack"
                 for (file in FinishedPage.FILES) {
-                    val bytes = read("$id/$file")
-                    if (bytes == null) problems += "$id has no $file" else files["$id/$file"] = sha256(bytes)
-                    val fits = when {
-                        bytes == null -> true
-                        file == FinishedPage.SECTIONS -> bytes.size == width.toInt() * height.toInt() * 2
-                        file == FinishedPage.LINES -> ImageIO.read(ByteArrayInputStream(bytes))?.let { it.width == width.toInt() && it.height == height.toInt() } == true
-                        else -> ImageIO.read(ByteArrayInputStream(bytes)) != null
+                    val name = "${page.id}/$file"
+                    val bytes = read(name)
+                    if (bytes == null) {
+                        problems += "${page.id} has no $file"
+                        continue
                     }
-                    if (!fits) problems += "$id/$file doesn't fit the page"
+                    files[name] = sha256(bytes)
+                    problemWith(page, file, bytes)?.let { problems += "$name doesn't fit the page: $it" }
                 }
             }
         }
-        names.filter { !it.endsWith("/pack.json") && it !in files }.forEach { problems += "$it belongs to no page" }
+        names.filter { it !in packFiles && it !in files }.forEach { problems += "$it belongs to no page" }
     }
     if (pageCount == 0) problems += "The app has no pages"
     val before = last?.readLines().orEmpty().filter { it.isNotBlank() }.associate { it.substringAfter("  ") to it.substringBefore("  ") }
@@ -60,4 +66,32 @@ fun checkRelease(apk: File, last: File?, packs: File?, new: File?) {
     if (problems.isNotEmpty()) throw Problem("Don't release this:\n" + problems.joinToString("\n") { "- $it" })
     new?.writeText(files.entries.joinToString("\n", postfix = "\n") { "${it.value}  ${it.key}" })
     println("$apk is complete: $pageCount pages, ${before.size / FinishedPage.FILES.size} of them from the last release and unchanged")
+}
+
+/** What is wrong with one file of a page, or null. The app would refuse the page, or color the wrong places. */
+private fun problemWith(page: PackedPage, file: String, bytes: ByteArray): String? {
+    if (file == FinishedPage.SECTIONS) {
+        val sections = try {
+            SectionMap.read(bytes.inputStream(), page.width, page.height)
+        } catch (e: IllegalArgumentException) {
+            return e.message
+        }
+        val found = BooleanArray(0x10000)
+        for (y in 0 until page.height) for (x in 0 until page.width) found[sections.at(x.toFloat(), y.toFloat())] = true
+        val numbers = found.indices.filter { found[it] }
+        return if (numbers == (1..page.sections).toList()) null else "it should have the sections 1 to ${page.sections}, but has ${numbers.size}, up to ${numbers.last()}"
+    }
+    val image = try {
+        ImageIO.read(ByteArrayInputStream(bytes))
+    } catch (_: IOException) {
+        null
+    } ?: return "it isn't a whole picture"
+    val scale = if (file == FinishedPage.LINES) 1.0 else SheetProcessor.LONG_EDGE / 4.0 / maxOf(page.width, page.height)
+    val width = (page.width * scale).roundToInt()
+    val height = (page.height * scale).roundToInt()
+    return when {
+        image.width != width || image.height != height -> "it is ${image.width} x ${image.height} instead of $width x $height"
+        image.raster.numBands != 1 || image.colorModel.pixelSize != 8 -> "it isn't an 8-bit gray picture"
+        else -> null
+    }
 }

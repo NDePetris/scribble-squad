@@ -117,6 +117,13 @@ class PacksTest {
     }
 
     @Test
+    fun `JSON is read as it is written`() {
+        val text = """ { "a" : [ 1 , -2.5e1, true, null, "\u00e9\n\"/" ], "b": {}, "c": [] } """
+        assertEquals(mapOf("a" to listOf(1L, -25.0, true, null, "\u00e9\n\"/"), "b" to emptyMap<String, Any>(), "c" to emptyList<Any>()), JsonReader(text).read())
+        for (wrong in listOf("", "{", "[1,]", "{a:1}", "\"a", "\"\\x\"", "nul", "+1", "1 2", "\"\n\"")) assertFailsWith<IllegalArgumentException>(wrong) { JsonReader(wrong).read() }
+    }
+
+    @Test
     fun `a release has every page of the last one, unchanged`() {
         approve(sheets, listOf(code("cat")))
         build()
@@ -139,6 +146,30 @@ class PacksTest {
         refuses("zoo/cat/thumb.png was in the last release and is gone") { name, bytes -> bytes.takeIf { name != "zoo/cat/thumb.png" } }
         refuses("zoo/dog/sections.bin doesn't fit") { name, bytes -> if (name == "zoo/dog/sections.bin") bytes.copyOf(100) else bytes }
         refuses("zoo/cat/lines.png belongs to no page") { name, bytes -> if (name == "zoo/pack.json") bytes.decodeToString().replace("zoo/cat", "zoo/cow").toByteArray() else bytes }
+        fun json(why: String, from: String, to: String) = refuses(why) { name, bytes ->
+            if (name == "zoo/pack.json") bytes.decodeToString().also { assertContains(it, from) }.replaceFirst(from, to).toByteArray() else bytes
+        }
+        json("isn't valid JSON", "\n  ]\n}", "\n  ]")
+        json("isn't valid JSON", "},", "},,")
+        json("isn't valid JSON", "\"format\": 1", "\"format\": 01")
+        json("\"id\" is there twice", "\"id\": \"zoo\",", "\"id\": \"zoo\", \"id\": \"zoo\",")
+        json("\"format\" must be 1", "\"format\": 1", "\"format\": 2")
+        json("The pack has no \"title\"", "\"title\"", "\"name\"")
+        json("doesn't fit the folder", "\"id\": \"zoo\"", "\"id\": \"farm\"")
+        json("The pack has no \"pages\"", "\"pages\"", "\"sheets\"")
+        json("\"retired\" must be", "\"format\"", "\"retired\": \"yes\", \"format\"")
+        json("zoo/dog has no \"title\"", "\"title\": \"The dog\"", "\"title\": \"\"")
+        json("zoo/cat is there twice", "zoo/dog", "zoo/cat")
+        json("can't be a page of this pack", "zoo/dog", "farm/dog")
+        json("can't be a page of this pack", "zoo/dog", "zoo/../dog")
+        json("needs a \"width\"", "\"width\": ", "\"width\": 9")
+        json("needs a \"height\"", "\"height\": 2048", "\"height\": \"2048\"")
+        json("needs a \"sections\"", "\"sections\"", "\"areas\"")
+        json("doesn't fit the page: it should have the sections", "\"sections\": ", "\"sections\": 1")
+        refuses("zoo/dog/sections.bin doesn't fit the page: Pixel 0, 0 has no section") { name, bytes ->
+            if (name == "zoo/dog/sections.bin") bytes.also { it[0] = 0; it[1] = 0 } else bytes
+        }
+        refuses("zoo/dog/lines.png doesn't fit the page: it isn't a whole picture") { name, bytes -> if (name == "zoo/dog/lines.png") bytes.copyOf(40) else bytes }
         refuses("The app has no pages") { name, bytes -> bytes.takeIf { !name.startsWith("zoo") } }
         assertContains(assertFailsWith<Problem> { checkRelease(apk, null, File(folder, "nothing"), null) }.message!!, "There are no finished pages")
     }

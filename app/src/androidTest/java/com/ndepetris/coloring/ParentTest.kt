@@ -139,6 +139,19 @@ class ParentTest {
         assertFalse(app.main.packs.single { it.id == "generated" }.isRetired)
     }
 
+    /** Next to the good pack `old` there are packs with broken JSON, with a page that is too big, and with no file at all. */
+    @Test
+    fun aDamagedPackDoesntStopTheOthers() {
+        assertEquals(4, instrumentation.context.assets.list("packs")!!.size)
+        assertEquals(listOf("old"), loadPacks(instrumentation.context.assets).map { it.id })
+        val good = """{ "format": 1, "id": "zoo", "title": "Zoo", "pages": [ { "id": "zoo/cat", "title": "Cat", "width": 300, "height": 400 } ] }"""
+        fun read(json: String) = runCatching { readPack("zoo", json, instrumentation.context.assets) }
+        assertEquals("zoo/cat", read(good).getOrThrow().pages.single().id)
+        for ((from, to) in listOf("zoo/cat" to "generated/castle", "\"zoo\"" to "\"farm\"", "300" to "0", "\"title\": \"Cat\"," to "", "pages" to "sheets")) {
+            assertTrue(from, read(good.replace(from, to)).isFailure)
+        }
+    }
+
     @Test
     fun aPictureWithoutItsPackIsKeptAndTheParentLearnsOfIt() {
         val castle = app.main.pages.getValue("generated/castle")

@@ -83,8 +83,6 @@ fun approve(folder: File, codes: List<String>) {
     if (open.isNotEmpty()) throw Problem("No sheet looks like $open anymore. Look at a new review page")
 }
 
-private val ID = Regex("[a-z0-9]+(-[a-z0-9]+)*")
-
 /**
  * Makes a pack of every folder that has a `pack.properties`. Only approved sheets go in. A page that is already finished
  * is never made again, because children may have colored it: it must stay exactly as it is.
@@ -135,9 +133,10 @@ private fun buildPack(folder: File, id: String, output: File) {
     if (pages.isEmpty()) return println("$id has no approved sheets yet")
     val title = about["title"] ?: throw Problem("$id has no title")
     val retired = if (about["retired"] == "true") "\n  \"retired\": true," else ""
-    File(output, "pack.json").writeText(
-        "{\n  \"format\": 1,\n  \"id\": \"$id\",\n  \"title\": ${quote(title)},$retired\n  \"pages\": [\n${pages.values.joinToString(",\n")}\n  ]\n}\n",
-    )
+    val text =
+        "{\n  \"format\": 1,\n  \"id\": \"$id\",\n  \"title\": ${quote(title)},$retired\n  \"pages\": [\n${pages.values.joinToString(",\n")}\n  ]\n}\n"
+    readPack(id, text)
+    File(output, "pack.json").writeText(text)
     println("$id: ${pages.size} sheets")
 }
 

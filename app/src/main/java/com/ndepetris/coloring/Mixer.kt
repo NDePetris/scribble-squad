@@ -2,7 +2,6 @@ package com.ndepetris.coloring
 
 import android.app.Dialog
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -94,7 +93,12 @@ class Mixer(context: Context, start: Int, private val use: (Int) -> Unit) : Dial
         max = STEPS
         progress = STEPS / 2
         progressDrawable = ColorDrawable(Color.TRANSPARENT) // The colors behind it say more.
-        thumbTintList = ColorStateList.valueOf(INK)
+        thumb = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.WHITE)
+            setStroke(dp(3), INK)
+            setSize(dp(30), dp(30))
+        }
         splitTrack = false
         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) = refresh()
@@ -119,8 +123,8 @@ class Mixer(context: Context, start: Int, private val use: (Int) -> Unit) : Dial
         val track = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, IntArray(9) { at(it / 8f) })
         track.cornerRadius = dp(9).toFloat()
         track.setStroke(dp(1), INK)
-        background = InsetDrawable(track, dp(12), dp(18), dp(12), dp(18))
-        setPadding(dp(16), 0, dp(16), 0) // The background brings its own.
+        background = InsetDrawable(track, dp(12), dp(17), dp(12), dp(17))
+        setPadding(dp(27), 0, dp(27), 0) // The background brings its own.
     }
 
     private companion object {

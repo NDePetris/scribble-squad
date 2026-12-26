@@ -26,7 +26,7 @@ class UndoRoomTest {
 
     /** Strokes with every brush and the eraser, at least [reach] / 2 long each way, inside and outside the lines. */
     private fun Painting.scribble(reach: Int, moves: Int, sizes: IntRange) {
-        val brush = Brush(any(Tool.values().toList() - Tool.FILL), color(), any(Pattern.values().toList() - Pattern.SOLID), any(sizes.toList()), random.nextInt(3) > 0)
+        val brush = Brush(any(Tool.values().filter { it.isBrush }), color(), any(Pattern.values().toList() - Pattern.SOLID), any(sizes.toList()), random.nextInt(3) > 0)
         var x = random.nextInt(WIDTH)
         var y = random.nextInt(HEIGHT)
         startStroke(brush, x.toFloat(), y.toFloat(), 0)

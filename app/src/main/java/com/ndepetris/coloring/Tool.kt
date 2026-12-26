@@ -38,7 +38,13 @@ enum class Tool(
 
     /** Its stroke is taken away from the paint. The printed lines aren't paint, so they stay. */
     ERASER(6, "Eraser", listOf(30f, 60f, 100f, 160f), spacing = 0.15f),
+
+    /** Puts one [Sticker] down, this wide. */
+    STICKER(7, "Stickers", listOf(160f, 256f, 384f, 512f), spacing = 0f),
     ;
+
+    /** Whether it paints wherever the finger goes. */
+    val isBrush get() = this != FILL && this != STICKER
 
     /** How far apart the points of a stroke are. */
     fun spacing(width: Float) = width * spacing
@@ -80,7 +86,7 @@ enum class Tool(
 
     companion object {
         /**
-         * The look of all brushes, patterns and fills, saved with every stroke. If any of them changes, this goes up and
+         * The look of all brushes, patterns, fills and stickers, saved with every stroke. If any of them changes, this goes up and
          * the old look stays for old strokes. BrushLookTest fails if a look changes by accident.
          */
         const val LOOK = 1

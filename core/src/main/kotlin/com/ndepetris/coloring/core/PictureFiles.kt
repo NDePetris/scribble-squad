@@ -11,7 +11,10 @@ data class Sheet(val id: String, val version: Int, val width: Int, val height: I
 /** What a picture is. Every log and paint file repeats it, so no single damaged file can lose it. */
 data class PictureInfo(val sheet: Sheet, val created: Long, val linesOnTop: Boolean)
 
-/** The paint on one tile. Tiles are numbered row by row. */
+/**
+ * The paint on one tile. Tiles are numbered row by row. Stickers lie above the printed lines, in tiles of their own,
+ * whose numbers go on after the last one of the page. Only a picture with stickers has any of those.
+ */
 class PaintTile private constructor(val index: Int, private val bytes: ByteArray, private val isPacked: Boolean) {
     constructor(index: Int, pixels: ByteArray) : this(index, pixels, false)
 
@@ -36,6 +39,7 @@ class PaintTile private constructor(val index: Int, private val bytes: ByteArray
             return PaintTile(index, bytes, isPacked)
         }
 
+        /** How many tiles a sheet has for its paint. It has as many again for its stickers. */
         fun countOn(sheet: Sheet) = ((sheet.width + PIXELS - 1) / PIXELS) * ((sheet.height + PIXELS - 1) / PIXELS)
     }
 }
@@ -109,7 +113,7 @@ internal class PictureFiles(folder: File) {
             // Unpacks everything once, so that broken pixels show up while there is still other paint to choose.
             val pixels = ByteArray(PaintTile.BYTES)
             tiles.forEach { it.read(pixels) }
-            if (places != places.distinct().sorted() || places.any { it !in 0 until PaintTile.countOn(info.sheet) }) throw DamagedException("Tiles are out of place")
+            if (places != places.distinct().sorted() || places.any { it !in 0 until 2 * PaintTile.countOn(info.sheet) }) throw DamagedException("Tiles are out of place")
             SavedPaint(number, info, tiles)
         } catch (e: CutShortException) {
             throw DamagedException(e.message!!)
@@ -196,7 +200,7 @@ internal class PictureFiles(folder: File) {
             val sizes = 1..SheetProcessor.LONG_EDGE
             if (width !in sizes || height !in sizes) throw DamagedException("A page can't be $width x $height")
             val sheet = Sheet(String(id), version, width, height, sections)
-            if (tiles !in 0..PaintTile.countOn(sheet)) throw DamagedException("$tiles tiles don't fit")
+            if (tiles !in 0..2 * PaintTile.countOn(sheet)) throw DamagedException("$tiles tiles don't fit")
             PictureInfo(sheet, created, linesOnTop) to tiles
         }
     }

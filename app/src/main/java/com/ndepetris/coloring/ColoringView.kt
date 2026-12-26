@@ -29,6 +29,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     var color = Color.BLACK
     var fillPattern = Pattern.SOLID
     var brushPattern = Pattern.RAINBOW
+    var sticker = Sticker.STAR
     var stayInside = true
     var linesOnTop = true
         set(value) {
@@ -90,6 +91,9 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     /** Where the finger landed to fill, on the page. The fill waits until it lifts, in case it is a zoom. */
     private var fillAt: Pair<Float, Float>? = null
     private var touchTime = 0L
+
+    /** While a sticker is under the finger. */
+    private var isHolding = false
 
     /** Until the next finger lands, touches do nothing. */
     private var isTouchOver = false
@@ -186,6 +190,11 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             fillAt = pageX to pageY
             return
         }
+        if (tool == Tool.STICKER) {
+            painting.holdSticker(sticker, color, size, pageX, pageY)
+            isHolding = true
+            return invalidate()
+        }
         strokeStart = SystemClock.uptimeMillis()
         isDrawing = true
         painting.startStroke(Brush(tool, color, brushPattern, size, stayInside), pageX, pageY, time)
@@ -194,6 +203,10 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
 
     override fun moveStroke(x: Float, y: Float, time: Long) {
         if (isPicking) return pick(x, y)
+        if (isHolding) {
+            painting.moveSticker(position.pageX(x), position.pageY(y))
+            return invalidate()
+        }
         if (!isDrawing) return
         painting.moveStroke(position.pageX(x), position.pageY(y), time)
         showStroke()
@@ -207,6 +220,12 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             color = picked.third
             invalidate()
             return onPicked()
+        }
+        if (isHolding) {
+            isHolding = false
+            val action = painting.finishSticker()?.also { saver?.painted(it) }
+            invalidate()
+            return onPainted(action != null && sticker.isStamp)
         }
         val spot = fillAt
         if (spot != null) {
@@ -228,6 +247,10 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         }
         if (fillAt != null) {
             fillAt = null
+        } else if (isHolding) {
+            isHolding = false
+            painting.cancelStroke()
+            invalidate()
         } else {
             painting.cancelStroke()
             endStroke(usedColor = false)

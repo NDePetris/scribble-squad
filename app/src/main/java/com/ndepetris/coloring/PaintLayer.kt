@@ -31,6 +31,8 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
 
     val tileCount get() = tiles.size
 
+    fun has(tile: Int) = tiles[tile] != null
+
     /** The tiles that hold something. */
     val used get() = tiles.indices.filter { tiles[it] != null }
 
@@ -64,16 +66,24 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
 
     /** Adds this layer's paint to the given tiles of another one, and leaves this one empty. */
     fun moveTo(other: PaintLayer, onto: Iterable<Int>, paint: Paint) {
+        copyTo(other, onto, paint)
+        clear()
+    }
+
+    /** Draws this layer onto what the other one already has, and keeps it. */
+    fun copyTo(other: PaintLayer, onto: Iterable<Int>, paint: Paint) {
         for (i in onto) {
             val tile = tiles[i] ?: continue
             other.canvas(i).drawBitmap(tile.bitmap, left(i).toFloat(), top(i).toFloat(), paint)
         }
-        clear()
     }
+
+    /** Takes the other layer's paint away wherever this one is solid. */
+    fun removeFrom(other: PaintLayer, onto: Iterable<Int>) = copyTo(other, onto, REMOVE)
 
     /** Like [moveTo], but wherever this layer is solid, the other one's paint goes first. */
     fun replace(other: PaintLayer) {
-        for (i in used) other.canvas(i).drawBitmap(tiles[i]!!.bitmap, left(i).toFloat(), top(i).toFloat(), REMOVE)
+        removeFrom(other, used)
         moveTo(other, used, PLAIN)
     }
 
@@ -104,12 +114,12 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
         }
     }
 
-    /** A copy of everything, for saving. */
-    fun copyAll(): List<PaintTile> = used.map { PaintTile(it, copy(it)!!) }
+    /** A copy of everything, for saving. The numbers start at [first]. */
+    fun copyAll(first: Int): List<PaintTile> = used.map { PaintTile(first + it, copy(it)!!) }
 
-    fun restore(tile: PaintTile) {
+    fun restore(index: Int, tile: PaintTile) {
         tile.read(scratch)
-        getOrMake(tile.index).bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(scratch))
+        getOrMake(index).bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(scratch))
     }
 
     private fun empty(i: Int) {

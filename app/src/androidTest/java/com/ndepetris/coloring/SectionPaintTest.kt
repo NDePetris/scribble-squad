@@ -61,7 +61,7 @@ class SectionPaintTest {
     @Test
     fun noToolCrossesASectionEdge() {
         painting.fill(0f, 0f, Color.YELLOW, Pattern.DOTS)
-        for (tool in Tool.values().toList() - Tool.FILL) {
+        for (tool in Tool.values().filter { it.isBrush }) {
             for (size in 0..3) {
                 if (tool == Tool.ERASER) scribble(brush(Tool.MARKER, inside = false), 300, 300) // Something to erase.
                 val x = random.nextInt(SIZE)
@@ -168,6 +168,9 @@ class SectionPaintTest {
             val tool = if (step == 0) Tool.FILL else tools[step % tools.size]
             if (tool == Tool.FILL) {
                 painting.fill(x.toFloat(), y.toFloat(), Color.rgb(step * 8, 90, 200), Pattern.values()[step % Pattern.values().size])
+            } else if (tool == Tool.STICKER) {
+                painting.holdSticker(Sticker.values()[step], Color.RED, step % 4, x.toFloat(), y.toFloat())
+                assertNotNull(painting.finishSticker())
             } else {
                 scribble(brush(tool, step % 4, inside = step % 3 != 0), x, y)
             }

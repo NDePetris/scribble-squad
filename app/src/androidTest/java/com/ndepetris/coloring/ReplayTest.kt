@@ -47,7 +47,7 @@ class ReplayTest {
     /** Every tool, slow and fast, with something undone. */
     private fun scribble(painting: Painting, i: Int): Action? {
         if (i % 5 == 4) return painting.fill(100f + i * 97 % 1300, 100f + i * 211 % 1800, COLORS[i % COLORS.size].second, Pattern.values()[i % Pattern.values().size])
-        val tool = Tool.values().filter { it != Tool.FILL }.let { it[i % it.size] }
+        val tool = Tool.values().filter { it.isBrush }.let { it[i % it.size] }
         var x = 200f + i * 131 % 1100
         var y = 200f + i * 173 % 1500
         painting.startStroke(Brush(tool, COLORS[i % COLORS.size].second, Pattern.STARS, i % tool.widths.size, i % 3 == 0), x, y, 0)

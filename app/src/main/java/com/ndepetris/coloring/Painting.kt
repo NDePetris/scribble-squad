@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import com.ndepetris.coloring.core.Action
 import com.ndepetris.coloring.core.BrushWidth
@@ -19,13 +21,19 @@ import kotlin.math.hypot
 /** What a stroke is made with. */
 data class Brush(val tool: Tool, val color: Int, val pattern: Pattern, val size: Int, val stayInside: Boolean)
 
-/** All paint on one page: strokes, fills, and taking them back. Positions are in page pixels. */
+/** All paint on one page: strokes, fills, stickers, and taking them back. Positions are in page pixels. */
 class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST_UNDO_BYTES) {
     private val paint = PaintLayer(sections.width, sections.height)
+
+    /** Stickers, and whatever was painted on them. It lies above the printed lines. */
+    private val stickers = PaintLayer(sections.width, sections.height)
 
     /** The stroke being drawn. It joins the paint when it is finished. */
     private val live = PaintLayer(sections.width, sections.height)
     private var stroke: Stroke? = null
+
+    /** The sticker under the finger. */
+    private var held: Held? = null
     private var isReplaying = false
 
     /** Children often stay in one section for a while, so the last mask is kept. */
@@ -39,7 +47,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     val canRedo get() = history.canRedo
     val undoBytes get() = history.byteCount
     val isPackingUndo get() = history.isPacking
-    val paintBytes get() = paint.byteCount + live.byteCount + (lastMask?.byteCount ?: 0) + sections.width * sections.height * 2
+    val paintBytes get() = paint.byteCount + stickers.byteCount + live.byteCount + (lastMask?.byteCount ?: 0) + sections.width * sections.height * 2
 
     private inner class Stroke(private val brush: Brush, private var x: Float, private var y: Float, private var time: Long) {
         /** What the stroke is made from, for saving it. */
@@ -62,6 +70,9 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
 
         val erases = tool == Tool.ERASER
         val joining = tool.strokePaint()
+
+        /** On a sticker, paint shows only where the sticker is. */
+        val joiningSticker = tool.strokePaint().apply { if (!erases) xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
 
         private val path = StrokePath(tool.spacing(fullWidth)) { toX, toY ->
             val width = brushWidth?.next() ?: fullWidth
@@ -150,11 +161,17 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         stroke = null
         // There is nothing to erase from an empty tile.
         val touched = if (done.erases) live.used.intersect(paint.used.toSet()) else live.used
-        return if (change(touched) { live.moveTo(paint, touched, done.joining) }) done.toAction() else null
+        val touchedStickers = live.used.intersect(stickers.used.toSet())
+        val isChanged = change(touched, touchedStickers) {
+            live.copyTo(stickers, touchedStickers, done.joiningSticker)
+            live.moveTo(paint, touched, done.joining)
+        }
+        return if (isChanged) done.toAction() else null
     }
 
     fun cancelStroke() {
         stroke = null
+        held = null
         live.clear()
     }
 
@@ -176,11 +193,13 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         return Color.rgb(spot.sumOf(Color::red) / spot.size, spot.sumOf(Color::green) / spot.size, spot.sumOf(Color::blue) / spot.size)
     }
 
-    /** One pixel of the paint, on white paper. */
+    /** One pixel of the stickers and paint, on white paper. */
     private fun seen(x: Int, y: Int): Int {
-        val color = paint.pixel(x, y)
-        fun onPaper(part: Int) = (part * Color.alpha(color) + 255 * (255 - Color.alpha(color))) / 255
-        return Color.rgb(onPaper(Color.red(color)), onPaper(Color.green(color)), onPaper(Color.blue(color)))
+        fun over(color: Int, below: Int): Int {
+            fun part(top: Int, bottom: Int) = (top * Color.alpha(color) + bottom * (255 - Color.alpha(color))) / 255
+            return Color.rgb(part(Color.red(color), Color.red(below)), part(Color.green(color), Color.green(below)), part(Color.blue(color), Color.blue(below)))
+        }
+        return over(stickers.pixel(x, y), over(paint.pixel(x, y), Color.WHITE))
     }
 
     /** Replaces everything painted in the section at this spot. Returns what to save, or null if nothing changed. */
@@ -197,12 +216,47 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             canvas.drawPaint(fill)
             mask.trim(canvas, tile)
         }
-        return if (change(touched) { live.replace(paint) }) Action.Fill(Tool.LOOK, x, y, color, pattern.id) else null
+        val touchedStickers = stickers.used.filter(mask::covers)
+        val isChanged = change(touched, touchedStickers) {
+            live.removeFrom(stickers, touchedStickers)
+            live.replace(paint)
+        }
+        return if (isChanged) Action.Fill(Tool.LOOK, x, y, color, pattern.id) else null
+    }
+
+    private class Held(val sticker: Sticker, val color: Int, val size: Int, var x: Float, var y: Float) {
+        val place: RectF
+            get() {
+                val reach = Tool.STICKER.widths[size] / 2
+                return RectF(x - reach, y - reach, x + reach, y + reach)
+            }
+    }
+
+    /** Holds a sticker over the page. It isn't part of the picture until [finishSticker], and [cancelStroke] takes it away. */
+    fun holdSticker(sticker: Sticker, color: Int, size: Int, x: Float, y: Float) {
+        held = Held(sticker, color, size, x, y)
+    }
+
+    fun moveSticker(x: Float, y: Float) {
+        held?.x = x
+        held?.y = y
+    }
+
+    /** Puts the sticker down if its middle is on the page. Returns what to save, or null if nothing changed. */
+    fun finishSticker(): Action? {
+        val done = held ?: return null
+        held = null
+        if (!isOnPage(done.x, done.y)) return null
+        val place = done.place
+        stickers.tilesIn(place.left, place.top, place.right, place.bottom) { done.sticker.draw(live.canvas(it), place, done.color) }
+        val touched = live.used
+        val isChanged = change(emptyList(), touched) { live.moveTo(stickers, touched, plain) }
+        return if (isChanged) Action.Sticker(Tool.LOOK, done.sticker.id, done.x, done.y, done.size, done.color) else null
     }
 
     /** Opens a saved picture on this blank page. Its strokes go through the same code as a child's. They can't be undone. */
     fun open(picture: Picture) {
-        picture.tiles.forEach(paint::restore)
+        picture.tiles.forEach(::restore)
         picture.replay(::repeat)
     }
 
@@ -210,8 +264,14 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     fun show(tiles: List<PaintTile>) {
         cancelStroke()
         paint.clear()
-        tiles.forEach(paint::restore)
+        stickers.clear()
+        tiles.forEach(::restore)
     }
+
+    private fun restore(tile: PaintTile) = layerOf(tile.index).restore(tile.index % paint.tileCount, tile)
+
+    /** Counted over both layers, a sticker tile's number goes on after the last one of the paint. */
+    private fun layerOf(tile: Int) = if (tile < paint.tileCount) paint else stickers
 
     fun repeat(action: Action) {
         val step = Repeat(action)
@@ -225,7 +285,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     inner class Repeat(private val action: Action) {
         private var next = 0
 
-        /** Goes on to where the finger was [ms] milliseconds after it landed. A fill only comes at the end. */
+        /** Goes on to where the finger was [ms] milliseconds after it landed. A fill or sticker only comes at the end. */
         fun advanceTo(ms: Int) {
             if (action !is Action.Stroke) return
             val end = minOf(action.times.size, next + MOST_AT_ONCE)
@@ -252,6 +312,10 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
                     quietly { finishStroke() }
                 }
                 is Action.Fill -> quietly { fill(action.x, action.y, action.color, Pattern.of(action.pattern)!!) }
+                is Action.Sticker -> quietly {
+                    holdSticker(Sticker.of(action.sticker)!!, action.color, action.size, action.x, action.y)
+                    finishSticker()
+                }
                 else -> Unit
             }
             return true
@@ -264,35 +328,39 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         }
     }
 
-    /** A copy of all finished paint. */
-    fun copyPaint(): List<PaintTile> = paint.copyAll()
+    /** A copy of all finished paint and stickers. */
+    fun copyPaint(): List<PaintTile> = paint.copyAll(0) + stickers.copyAll(paint.tileCount)
 
-    /** Paints on some tiles. Only tiles that then look different can be undone, and if none does, it isn't a step. */
-    private fun change(tiles: Iterable<Int>, paintThem: () -> Unit): Boolean {
+    /**
+     * Paints on some tiles of the paint and of the stickers. Only tiles that then look different can be undone, and if
+     * none does, it isn't a step.
+     */
+    private fun change(painted: Iterable<Int>, stuck: Iterable<Int>, paintThem: () -> Unit): Boolean {
         if (isReplaying) {
             paintThem()
             return true
         }
-        val before = tiles.associateWith(paint::copy)
+        val before = (painted + stuck.map { it + paint.tileCount }).associateWith(::copy)
         paintThem()
-        val changed = before.filter { (tile, copy) -> paint.differs(tile, copy) }
+        val changed = before.filter { (tile, copy) -> layerOf(tile).differs(tile % paint.tileCount, copy) }
         if (changed.isEmpty()) return false
         history.add(Change(changed.mapValues { (_, pixels) -> pixels?.let(::TileCopy) }))
         return true
     }
 
     /** Nothing happens in the middle of a stroke. */
-    fun undo() = stroke == null && history.undo(::swap)
+    fun undo() = stroke == null && held == null && history.undo(::swap)
 
-    fun redo() = stroke == null && history.redo(::swap)
+    fun redo() = stroke == null && held == null && history.redo(::swap)
 
     private fun swap(change: Change): Change {
         val replaced = copy(change.tiles.keys)
-        for ((tile, copy) in change.tiles) paint.restore(tile, copy)
+        for ((tile, copy) in change.tiles) layerOf(tile).restore(tile % paint.tileCount, copy)
         return replaced
     }
 
-    private fun copy(tiles: Iterable<Int>) = Change(tiles.associateWith { tile -> paint.copy(tile)?.let(::TileCopy) })
+    private fun copy(tiles: Iterable<Int>) = Change(tiles.associateWith { tile -> copy(tile)?.let(::TileCopy) })
+    private fun copy(tile: Int) = layerOf(tile).copy(tile % paint.tileCount)
 
     private fun maskOf(section: Int): SectionMask =
         lastMask?.takeIf { it.section == section } ?: SectionMask(sections, section, paint).also { lastMask = it }
@@ -310,12 +378,27 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         }
     }
 
-    /** The whole page: paper, paint, and the printed lines above or below the paint. */
+    /** What lies above the printed lines: the stickers, with the part of a stroke that is on them. */
+    private fun drawStickers(canvas: Canvas) {
+        val current = stroke
+        if (current != null && live.used.any(stickers::has)) { // Its own layer, so the stroke can only reach the stickers.
+            canvas.saveLayer(0f, 0f, sections.width.toFloat(), sections.height.toFloat(), null)
+            stickers.drawOn(canvas, plain)
+            live.drawOn(canvas, current.joiningSticker)
+            canvas.restore()
+        } else {
+            stickers.drawOn(canvas, plain)
+        }
+        held?.run { sticker.draw(canvas, place, color) }
+    }
+
+    /** The whole page: paper, paint, the printed lines above or below the paint, and stickers on top. */
     fun drawPage(canvas: Canvas, lines: Bitmap, linesOnTop: Boolean) {
         canvas.drawRect(0f, 0f, lines.width.toFloat(), lines.height.toFloat(), PAPER)
         if (!linesOnTop) canvas.drawBitmap(lines, 0f, 0f, INK)
         drawOn(canvas)
         if (linesOnTop) canvas.drawBitmap(lines, 0f, 0f, INK)
+        drawStickers(canvas)
     }
 
     companion object {
@@ -331,9 +414,10 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         fun canRepeat(action: Action) = when (action) {
             is Action.Stroke -> {
                 val tool = Tool.of(action.tool)
-                tool != null && action.size in tool.widths.indices && Pattern.of(action.pattern) != null && action.version == Tool.LOOK
+                tool != null && tool.isBrush && action.size in tool.widths.indices && Pattern.of(action.pattern) != null && action.version == Tool.LOOK
             }
             is Action.Fill -> Pattern.of(action.pattern) != null && action.version == Tool.LOOK
+            is Action.Sticker -> Sticker.of(action.sticker) != null && action.size in Tool.STICKER.widths.indices && action.version == Tool.LOOK
             else -> true
         }
 

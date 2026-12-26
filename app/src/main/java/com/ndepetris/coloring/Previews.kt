@@ -84,15 +84,19 @@ class Previews(private val store: PictureStore, private val savingThread: Execut
         val halfCanvas = Canvas(half)
         val small = PaintLayer.TILE / 4
         val columns = (page.width + PaintLayer.TILE - 1) / PaintLayer.TILE
-        for (tile in tiles) {
+        val count = columns * ((page.height + PaintLayer.TILE - 1) / PaintLayer.TILE)
+        fun draw(tile: PaintTile) {
             tile.read(pixels)
             whole.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
             halfCanvas.drawBitmap(whole, null, Rect(0, 0, half.width, half.height), COPY)
             val left = tile.index % columns * small
-            val top = tile.index / columns * small
+            val top = tile.index % count / columns * small
             canvas.drawBitmap(half, null, Rect(left, top, left + small, top + small), SMOOTH)
         }
+        val (paint, stickers) = tiles.partition { it.index < count }
+        paint.forEach(::draw)
         if (linesOnTop) canvas.drawBitmap(sheet, 0f, 0f, DARKEN)
+        stickers.forEach(::draw)
         return preview
     }
 

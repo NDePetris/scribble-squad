@@ -17,7 +17,7 @@ class BrushLookTest {
     fun brushesLookAsBefore() {
         assumeTrue("Another Android version may round differently", Build.VERSION.SDK_INT == 28)
         val looks = mutableMapOf<String, String>()
-        for (tool in Tool.values().toList() - Tool.FILL) {
+        for (tool in Tool.values().filter { it.isBrush }) {
             val painting = newPainting()
             if (tool == Tool.ERASER) painting.fill(5f, 5f, Color.BLUE, Pattern.SOLID)
             val patterns = if (tool == Tool.PATTERN) Pattern.values().toList() - Pattern.SOLID else listOf(Pattern.SOLID)
@@ -34,7 +34,15 @@ class BrushLookTest {
         for (pattern in Pattern.values()) {
             looks["FILL $pattern"] = look(newPainting().apply { fill(5f, 5f, Color.rgb(200, 40, 90), pattern) })
         }
+        for (sticker in Sticker.values()) {
+            looks["STICKER $sticker"] = look(newPainting().apply { for (size in 0..3) finish(sticker, size) })
+        }
         assertEquals(EXPECTED.trimIndent(), looks.entries.joinToString("\n") { "${it.key} ${it.value}" })
+    }
+
+    private fun Painting.finish(sticker: Sticker, size: Int) {
+        holdSticker(sticker, Color.rgb(200, 40, 90), size, 100f + 100 * size, 256f)
+        finishSticker()
     }
 
     private fun newPainting() = Painting(SectionMap(512, 512, ShortArray(512 * 512) { 1 }))
@@ -78,6 +86,42 @@ class BrushLookTest {
             FILL FLOWERS 72e97e33
             FILL PAWS 49f371eb
             FILL GLITTER 759988cb
+            STICKER STAR f3464dc3
+            STICKER HEART 83fc8db1
+            STICKER PAW 53f10d20
+            STICKER FLOWER f7dccbda
+            STICKER MOON 127aeb89
+            STICKER LIGHTNING 3b0ffa35
+            STICKER SMILE 3e4d84bc
+            STICKER MUSIC 776d6c14
+            STICKER CROWN ee6f9932
+            STICKER SNOWFLAKE 7328a379
+            STICKER LEAF 7b2406e4
+            STICKER SPARKLES d6c05020
+            STICKER PENCIL 993eb51f
+            STICKER MARKER fbd14547
+            STICKER BRUSH e6ccff2e
+            STICKER ROLLER 8811a5b4
+            STICKER BUCKET fa594d06
+            STICKER ERASER 107bf389
+            STICKER CAT f6bb80df
+            STICKER PUPPY 38430eb0
+            STICKER BUNNY e174a231
+            STICKER FISH 8d6e514f
+            STICKER BUTTERFLY 5a1759e4
+            STICKER LADYBUG df363d58
+            STICKER TURTLE 4c0ad5fc
+            STICKER BEE 9517d501
+            STICKER ICE_CREAM de91d398
+            STICKER CUPCAKE 3c0dd510
+            STICKER STRAWBERRY 8601afbc
+            STICKER DONUT 1b3a5abe
+            STICKER WATERMELON ef1adff8
+            STICKER SUN 11e1dc90
+            STICKER RAINBOW 92b4ebdc
+            STICKER ROCKET 63e415bd
+            STICKER BALLOON c37d8588
+            STICKER DAISY c1f88771
         """
     }
 }

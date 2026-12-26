@@ -26,7 +26,10 @@ sealed class Action {
 
     class Fill(val version: Int, val x: Float, val y: Float, val color: Int, val pattern: Int) : Action()
 
-    /** Takes back the stroke or fill with this number. */
+    /** A sticker or stamp, with its middle at a spot of the page. */
+    class Sticker(val version: Int, val sticker: Int, val x: Float, val y: Float, val size: Int, val color: Int) : Action()
+
+    /** Takes back the stroke, fill or sticker with this number. */
     class Undo(val target: Int) : Action()
 
     class Redo(val target: Int) : Action()
@@ -56,6 +59,10 @@ sealed class Action {
                     }
                 }
                 is Fill -> out.put(2).put(action.version.toByte()).putFloat(action.x).putFloat(action.y).putInt(action.color).put(action.pattern.toByte())
+                is Sticker -> {
+                    out.put(6).put(action.version.toByte()).putInt(action.sticker).putFloat(action.x).putFloat(action.y)
+                    out.put(action.size.toByte()).putInt(action.color)
+                }
                 is Undo -> out.put(3).putInt(action.target)
                 is Redo -> out.put(4).putInt(action.target)
                 is LinesOnTop -> out.put(5).put(if (action.on) 1 else 0)
@@ -89,6 +96,7 @@ sealed class Action {
                 3 -> Undo(getInt())
                 4 -> Redo(getInt())
                 5 -> LinesOnTop(flag())
+                6 -> Sticker(get().toInt(), getInt(), place(), place(), get().toInt(), getInt())
                 else -> throw DamagedException("Unknown action $kind")
             }
             number to action
@@ -105,7 +113,7 @@ sealed class Action {
     }
 }
 
-/** Which strokes and fills are on the page. Only the last one can be undone, as in the app. */
+/** Which strokes, fills and stickers are on the page. Only the last one can be undone, as in the app. */
 internal class Timeline(active: List<Int> = emptyList()) {
     private val active = ArrayList(active)
     private val undone = ArrayList<Int>()
@@ -118,7 +126,7 @@ internal class Timeline(active: List<Int> = emptyList()) {
     /** Says whether the action is possible at this point. */
     fun add(number: Int, action: Action): Boolean {
         when (action) {
-            is Action.Stroke, is Action.Fill -> {
+            is Action.Stroke, is Action.Fill, is Action.Sticker -> {
                 active += number
                 undone.clear()
             }

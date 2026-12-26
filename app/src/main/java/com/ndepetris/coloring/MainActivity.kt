@@ -106,6 +106,7 @@ class MainActivity : Activity() {
             },
         )
         show(HomeScreen(this))
+        lookingThread.execute { Sticker.loadSmall() } // So that the tray is ready at the first tap.
     }
 
     fun show(screen: Screen) {

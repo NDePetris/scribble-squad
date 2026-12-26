@@ -47,13 +47,17 @@ class SavingTest {
             val color = Color.rgb(random.nextInt(256), random.nextInt(256), random.nextInt(256))
             val x = random.nextInt(WIDTH).toFloat()
             val y = random.nextInt(HEIGHT).toFloat()
-            when (random.nextInt(10)) {
+            when (random.nextInt(11)) {
                 0, 1 -> if (painting.undo()) done { picture?.saver?.undone() }
                 2 -> if (painting.redo()) done { picture?.saver?.redone() }
-                3, 4 -> painting.fill(x, y, color, Pattern.values()[random.nextInt(5)])?.let { done { picture?.saver?.painted(it) } }
+                3, 4 -> painting.fill(x, y, color, Pattern.values()[random.nextInt(12)])?.let { done { picture?.saver?.painted(it) } }
+                5 -> {
+                    painting.holdSticker(Sticker.values()[random.nextInt(36)], color, random.nextInt(4), x, y)
+                    painting.finishSticker()?.let { done { picture?.saver?.painted(it) } }
+                }
                 else -> {
-                    val tool = (Tool.values().toList() - Tool.FILL)[random.nextInt(5)]
-                    val pattern = Pattern.values()[1 + random.nextInt(4)]
+                    val tool = (Tool.values().filter { it.isBrush })[random.nextInt(5)]
+                    val pattern = Pattern.values()[1 + random.nextInt(11)]
                     var time = 5_000_000_000 + random.nextInt(1000)
                     painting.startStroke(Brush(tool, color, pattern, random.nextInt(4), random.nextInt(3) > 0), x, y, time)
                     repeat(1 + random.nextInt(12)) {

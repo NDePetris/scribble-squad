@@ -810,6 +810,40 @@ class PictureStoreTest {
     }
 
     @Test
+    fun `a sticker has its own tiles, and can be undone`() {
+        val count = PaintTile.countOn(sheet)
+        val picture = thread.submit<Picture> { store().openLatest(sheet) }.get()
+        fun tile(index: Int) = PaintTile(index, ByteArray(PaintTile.BYTES) { index.toByte() })
+        picture.saver.painted(stroke(1))
+        picture.saver.painted(Action.Sticker(1, 101, 5f, 5f, 2, 0))
+        picture.saver.savePaint(listOf(tile(0), tile(2 * count - 1)))
+        settle()
+        val pixels = ByteArray(PaintTile.BYTES)
+        fun format(number: Int) = String(File(picture.folder, "paint-$number.bin").readBytes().copyOfRange(8, 12))
+        assertEquals("SSP2", format(2))
+        val saved = thread.submit<Picture> { store().openLatest(sheet) }.get()
+        assertEquals(listOf(0, 2 * count - 1), saved.tiles.map { it.index })
+        saved.tiles.last().read(pixels)
+        assertEquals((2 * count - 1).toByte(), pixels[7])
+
+        picture.saver.undone()
+        settle()
+        val undone = ArrayList<Action>()
+        thread.submit<Picture> { store().openLatest(sheet) }.get().replay { undone += it }
+        assertTrue(undone.single() is Action.Stroke)
+
+        picture.saver.savePaint(listOf(tile(0), tile(count - 1)))
+        settle()
+        assertEquals("SSP1", format(3), "without stickers, the format from before")
+        assertEquals(listOf(0, count - 1), thread.submit<Picture> { store().openLatest(sheet) }.get().tiles.map { it.index })
+        picture.saver.painted(stroke(2))
+
+        picture.saver.savePaint(listOf(tile(2 * count))) // No such place, so older paint and the log are used.
+        settle()
+        assertTrue(thread.submit<Picture> { store().openLatest(sheet) }.get().tiles.none { it.index == 2 * count })
+    }
+
+    @Test
     fun `an action from a newer app stops the log there`() {
         val canvas = Canvas(store().startNew(sheet))
         canvas.paint(1)
@@ -829,6 +863,8 @@ class PictureStoreTest {
         assertEquals(List(800) { it * 1.5f }, stroke.points.toList())
         assertEquals(List(400) { it * 8 }, stroke.times.toList())
         assertEquals(true, (Action.read(Action.write(8, Action.LinesOnTop(true))).second as Action.LinesOnTop).on)
+        val sticker = Action.read(Action.write(9, Action.Sticker(1, 124, 1.5f, 2.5f, 3, -5))).second as Action.Sticker
+        assertEquals(listOf<Any>(1, 124, 1.5f, 2.5f, 3, -5), listOf(sticker.version, sticker.sticker, sticker.x, sticker.y, sticker.size, sticker.color))
         assertTrue(Action.write(1, stroke(1, points = Action.MOST_POINTS)).size <= Action.MOST_BYTES)
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, 1e30f)) {
             assertFailsWith<DamagedException> { Action.read(Action.write(1, Action.Fill(1, bad, 0f, 0, 0))) }

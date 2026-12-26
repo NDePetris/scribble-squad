@@ -7,13 +7,14 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RoundRectShape
 import android.view.Gravity
-import android.view.ViewGroup
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -21,15 +22,25 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * Every button of the coloring screen: a strip of patterns and colors that scrolls, then sizes and switches, and the
- * squad at the edge of the screen, between the ways home and to hide it all.
+ * Every button of the coloring screen: a strip of patterns, stickers or stamps if the tool has them, a strip of colors,
+ * which both scroll, then sizes and switches, and the squad at the edge of the screen, between the ways home and to hide
+ * it all.
  */
 @SuppressLint("ViewConstructor") // Only made in code.
-class Tray(context: Context, private val page: ColoringView, private val home: () -> Unit, private val hide: () -> Unit) : LinearLayout(context) {
+class Tray(context: Context, private val page: ColoringView, private val settings: Settings, private val home: () -> Unit, private val hide: () -> Unit) : LinearLayout(context) {
     private val buttons = mutableListOf<TrayButton>()
     private val recent = mutableListOf<Int>()
-    private val strip = LinearLayout(context)
-    private val stripButtons = mutableListOf<TrayButton>()
+    private val choices = Strip()
+    private val colors = Strip()
+
+    /** What was chosen among the stamps while stickers show, and the other way around. */
+    private var otherSticker = Sticker.STAR
+    internal var mixer: Mixer? = null
+        private set
+
+    init {
+        page.onPicked = { useNew(page.color) }
+    }
 
     /** Upright beside the page in landscape, and lying below it in portrait. */
     fun arrange(upright: Boolean) {
@@ -37,33 +48,81 @@ class Tray(context: Context, private val page: ColoringView, private val home: (
         buttons.clear()
         setBackgroundColor(PAPER)
         orientation = if (upright) HORIZONTAL else VERTICAL
-        (strip.parent as ViewGroup?)?.removeView(strip)
-        strip.orientation = if (upright) VERTICAL else HORIZONTAL
-        val scroller: FrameLayout = if (upright) ScrollView(context) else HorizontalScrollView(context)
-        scroller.addView(strip)
-        addView(scroller, if (upright) LayoutParams(WRAP, MATCH) else LayoutParams(MATCH, WRAP))
+        for (strip in listOf(choices, colors)) addView(strip.arrange(upright), if (upright) LayoutParams(WRAP, MATCH) else LayoutParams(MATCH, WRAP))
         addLine(settingLine(), upright, BUTTON_DP)
         addLine(toolLine(), upright, TOOL_DP)
-        fillStrip()
+        fillStrips()
         refresh()
+    }
+
+    /** A line of buttons that scrolls. It isn't there while it is empty. */
+    private inner class Strip {
+        private val line = LinearLayout(context)
+        private var scroller: FrameLayout? = null
+        val buttons = mutableListOf<TrayButton>()
+
+        fun arrange(upright: Boolean): View {
+            scroller?.removeView(line)
+            line.orientation = if (upright) VERTICAL else HORIZONTAL
+            return (if (upright) ScrollView(context) else HorizontalScrollView(context)).also {
+                it.addView(line)
+                scroller = it
+            }
+        }
+
+        fun toStart() = scroller?.scrollTo(0, 0)
+
+        fun fill(vararg groups: List<TrayButton>) {
+            line.removeAllViews()
+            buttons.clear()
+            for (group in groups) {
+                for ((i, button) in group.withIndex()) {
+                    val space = LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP))
+                    if (i == 0 && line.childCount > 0) if (line.orientation == VERTICAL) space.topMargin = dp(12) else space.leftMargin = dp(12)
+                    line.addView(button, space)
+                }
+                buttons += group
+            }
+            scroller?.visibility = if (buttons.isEmpty()) View.GONE else View.VISIBLE
+        }
     }
 
     /** Call this after painting. It may have used a new color, or changed what can be undone. */
     fun painted(usedColor: Boolean) {
-        if (usedColor && recent.firstOrNull() != page.color) {
-            recent.remove(page.color)
-            recent.add(0, page.color)
-            if (recent.size > MOST_RECENT) recent.removeAt(MOST_RECENT)
-            fillStrip()
-        }
+        if (usedColor && recent.firstOrNull() != page.color) useNew(page.color) else refresh()
+    }
+
+    /** Chooses a color and puts it first among the recent ones. */
+    private fun useNew(color: Int) {
+        page.color = color
+        recent.remove(color)
+        recent.add(0, color)
+        if (recent.size > MOST_RECENT) recent.removeAt(MOST_RECENT)
+        fillStrips()
         refresh()
+    }
+
+    private fun openMixer() {
+        page.isPicking = false
+        mixer = Mixer(context, page.color) { color ->
+            settings.keepMixed(color)
+            page.color = color
+            fillStrips()
+            refresh()
+        }.apply { show() }
+    }
+
+    /** The screen is going away. */
+    fun closeMixer() {
+        mixer?.dismiss()
     }
 
     private fun toolLine() = listOf(button("Home", R.drawable.ic_home, action = home)) + Tool.values().map { tool ->
         button(tool.label, art(tool), { page.tool == tool }) {
             page.tool = tool
-            fillStrip()
-            (strip.parent as FrameLayout).scrollTo(0, 0)
+            fillStrips()
+            choices.toStart()
+            colors.toStart()
         }
     } + button("Hide", R.drawable.ic_hide, action = hide)
 
@@ -74,6 +133,7 @@ class Tray(context: Context, private val page: ColoringView, private val home: (
         Tool.PATTERN -> R.drawable.tool_pattern
         Tool.FILL -> R.drawable.tool_fill
         Tool.ERASER -> R.drawable.tool_eraser
+        Tool.STICKER -> R.drawable.tool_sticker
     }
 
     private fun settingLine() = listOf("S", "M", "L", "XL").mapIndexed { size, name ->
@@ -106,28 +166,46 @@ class Tray(context: Context, private val page: ColoringView, private val home: (
         buttons += line
     }
 
-    /** Patterns if the tool has them, then recent colors, then all colors. */
-    private fun fillStrip() {
-        strip.removeAllViews()
-        stripButtons.clear()
-        val patterns = when (page.tool) {
-            Tool.FILL -> Pattern.values().toList()
-            Tool.PATTERN -> Pattern.values().toList() - Pattern.SOLID
-            else -> emptyList()
+    /** Patterns or stickers, and then the mixer, the eyedropper, and mixed, recent and all colors. */
+    private fun fillStrips() {
+        when (page.tool) {
+            Tool.FILL -> choices.fill(Pattern.values().map(::patternButton))
+            Tool.PATTERN -> choices.fill((Pattern.values().toList() - Pattern.SOLID).map(::patternButton))
+            Tool.STICKER -> choices.fill(
+                listOf(kindButton("Stickers", Sticker.CAT), kindButton("Stamps", Sticker.STAR)),
+                Sticker.values().filter { it.isStamp == page.sticker.isStamp }.map(::stickerButton),
+            )
+            else -> choices.fill()
         }
-        addToStrip(patterns.map(::patternButton))
-        addToStrip(recent.map { color -> colorButton("Recent color", color) })
-        addToStrip(COLORS.map { (name, color) -> colorButton(name, color) })
+        colors.fill(
+            listOf(button("Mix", R.drawable.ic_mix, action = ::openMixer), button("Pick", R.drawable.ic_pick, { page.isPicking }) { page.isPicking = !page.isPicking }),
+            settings.mixedColors.map { color -> colorButton("My color", color) },
+            recent.map { color -> colorButton("Recent color", color) },
+            COLORS.map { (name, color) -> colorButton(name, color) },
+        )
     }
 
-    private fun addToStrip(group: List<TrayButton>) {
-        val gap = dp(12)
-        for ((i, button) in group.withIndex()) {
-            val space = LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP))
-            if (i == 0 && strip.childCount > 0) if (strip.orientation == VERTICAL) space.topMargin = gap else space.leftMargin = gap
-            strip.addView(button, space)
+    /** Shows only the stickers, or only the stamps. */
+    private fun kindButton(name: String, example: Sticker): TrayButton {
+        val art = BitmapDrawable(resources, example.small)
+        if (example.isStamp) art.setTint(INK)
+        return TrayButton(context, name, { page.sticker.isStamp == example.isStamp }, art = art) {
+            if (page.sticker.isStamp != example.isStamp) {
+                page.sticker = otherSticker.also { otherSticker = page.sticker }
+                fillStrips()
+                choices.toStart()
+            }
         }
-        stripButtons += group
+    }
+
+    /** Stamps show the color that they would have. */
+    private fun stickerButton(sticker: Sticker): TrayButton {
+        val art = BitmapDrawable(resources, sticker.small)
+        if (sticker.isStamp) art.setTint(page.color)
+        return TrayButton(context, "", { page.sticker == sticker }, art = art) {
+            page.sticker = sticker
+            refresh()
+        }.apply { contentDescription = sticker.label }
     }
 
     private fun patternButton(pattern: Pattern): TrayButton {
@@ -148,7 +226,7 @@ class Tray(context: Context, private val page: ColoringView, private val home: (
     private fun colorButton(name: String, color: Int) =
         TrayButton(context, "", { page.color == color }, fill = { it.setUp(color, null) }) {
             page.color = color
-            if (page.tool == Tool.FILL || page.tool == Tool.PATTERN) fillStrip() // The patterns show the color.
+            if (choices.buttons.isNotEmpty()) fillStrips() // They show the color.
             refresh()
         }.apply { contentDescription = name }
 
@@ -157,7 +235,7 @@ class Tray(context: Context, private val page: ColoringView, private val home: (
         this.shader = shader
     }
 
-    private fun refresh() = (buttons + stripButtons).forEach { it.refresh() }
+    private fun refresh() = (buttons + choices.buttons + colors.buttons).forEach { it.refresh() }
 
     companion object {
         const val TOOL_DP = 72
@@ -200,12 +278,17 @@ class TrayButton(
         refresh()
     }
 
+    fun recolor(color: Int) {
+        face.paint.color = color
+        invalidate()
+    }
+
     /** The label sits at the bottom, and the art takes the room above it. */
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val art = art ?: return
         gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
-        val room = minOf(w - 4 * inset, h - 4 * inset - lineHeight)
+        val room = minOf(w - 4 * inset, h - 4 * inset - if (text.isEmpty()) 0 else lineHeight)
         val side = minOf(room, if (art.intrinsicWidth > ART_DP * resources.displayMetrics.density) room else art.intrinsicWidth)
         val left = (w - side) / 2
         val top = 2 * inset + (room - side) / 2

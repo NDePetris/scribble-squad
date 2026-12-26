@@ -78,22 +78,23 @@ Rules for every screen:
 
 The tools should feel different from one another, so choosing a marker over a pencil matters.
 
-**The squad.** Each tool is an original cartoon character: a pencil, a marker, a paintbrush, a pattern brush, a paint bucket for fill and an eraser. The characters are the tool buttons, and a group of them is the app icon. Each must be recognizable by shape alone at 56 dp.
+**The squad.** Each tool is an original cartoon character: a pencil, a marker, a paintbrush, a pattern brush, a paint bucket for fill, an eraser and a roll of stickers. The characters are the tool buttons, and a group of them is the app icon. Each must be recognizable by shape alone at 56 dp.
 
 | Tool | Look | Behavior |
 | --- | --- | --- |
 | Pencil | Thin, with paper grain | Builds up darker as the child goes over it |
 | Marker | Bold and even | Flat within one stroke, darker where two strokes overlap |
 | Paintbrush | Soft edges | Wider when slow, thinner when fast |
-| Pattern brush | Rainbow, stripes, dots, stars | The pattern is fixed to the page, so separate strokes line up |
-| Fill | Solid color or any pattern | Replaces everything already painted in the tapped section |
-| Eraser | Removes paint only | Never removes the printed lines |
+| Pattern brush | Glitter, rainbow, stripes, dots, stars, hearts, checks, zigzag, waves, flowers, paws | The pattern is fixed to the page, so separate strokes line up |
+| Fill | Solid color or any pattern | Replaces all paint in the tapped section, also below stickers |
+| Eraser | Removes paint, and parts of stickers, along its path | Never removes the printed lines. One stroke is one undo step for both |
+| Stickers | 24 color stickers, and 12 stamps in the chosen color | Follows the finger, and sticks where it lifts. Always lies above the paint and the printed lines, and above older stickers. Only the eraser changes it later. It can't be moved, turned or resized. Stickers and Stamps are two groups of the same tool |
 
-**Stay inside.** When it is on, paint lands only in the section where the stroke began. A stroke that starts on a line uses the nearest section. This applies to every brush and the eraser.
+**Stay inside.** When it is on, paint lands only in the section where the stroke began. A stroke that starts on a line uses the nearest section. This applies to every brush and to erasing paint. Stickers are never cut off at a section, and the eraser takes them off along its whole path.
 
 **Lines on top.** When it is on, the black lines always show above the paint. When it is off, paint covers them. The switch affects the whole picture and can be changed at any time without losing work.
 
-**Colors.** The tray holds 24 colors, including six skin tones, plus the six most recently used. Every brush has four sizes.
+**Colors.** The tray holds 24 colors, including six skin tones, plus the six most recently used. Mix blends two colors the way paint does, and the last 12 mixed colors stay in the tray as My Colors. Pick takes a color from the picture and ignores the printed lines. Every brush has four sizes.
 
 **Gestures.** One finger draws. Two fingers zoom from 1x to 6x and move the page. If a second finger lands within 150 ms of a stroke starting, the app cancels the stroke and zooms instead. Very large touches are treated as a resting palm and ignored.
 
@@ -175,7 +176,7 @@ In this order, saving must: never lose a whole picture, never interrupt coloring
 Every picture is one folder in the app's private storage. A sheet can have any number of pictures. The folder appears with the first stroke.
 
 - `actions-<baseline>.log` holds every stroke, fill, erase, undo, redo and change of the lines-on-top setting, with the brush version, all positions and their timing. It only grows. The baseline is 0 for a log that starts from a blank page. A log that starts from saved paint names that paint.
-- `paint-<number>.bin` holds the exact paint, without the lines, after the action with that number. The app keeps the newest two, and the one that the current log starts from. Older paint is deleted, even if an old log started from it.
+- `paint-<number>.bin` holds the exact paint, without the lines, after the action with that number. Stickers are pixels too, in a second layer of tiles, numbered after the page's. A paint file with stickers is format 2 (`SSP2`). Without any it stays format 1 (`SSP1`), as before release 1.2. The app keeps the newest two, and the one that the current log starts from. Older paint is deleted, even if an old log started from it.
 - Both files start with what the picture is: sheet ID and version, page size, checksum of the sections, creation date and the lines-on-top setting. There is no separate file for this that could be lost or disagree. The date a picture was last colored is the date of its newest file.
 - `preview-<revision>.webp` is a small picture for the galleries. The revision changes with every saved action, so an outdated preview is noticed and made again from the paint. That happens on its own thread and never holds up the action log. Strokes that only the log has show up in it after the next saved paint. Repeating them for a small picture would be too slow.
 - Pictures are sorted by the time of their files. Android 9 counts that in whole seconds, so of two pictures colored in the same second, the one started later comes first. This can be wrong until the next stroke, and isn't worth a change to the files.

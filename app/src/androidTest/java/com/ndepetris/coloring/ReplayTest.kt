@@ -47,7 +47,11 @@ class ReplayTest {
     /** Every tool, slow and fast, with something undone. */
     private fun scribble(painting: Painting, i: Int): Action? {
         if (i % 5 == 4) return painting.fill(100f + i * 97 % 1300, 100f + i * 211 % 1800, COLORS[i % COLORS.size].second, Pattern.values()[i % Pattern.values().size])
-        val tool = Tool.values().filter { it != Tool.FILL }.let { it[i % it.size] }
+        if (i % 7 == 3) {
+            painting.holdSticker(Sticker.values()[i % 36], COLORS[i % COLORS.size].second, 2 + i % 2, 300f + i * 131 % 900, 300f + i * 173 % 1400)
+            return painting.finishSticker()
+        }
+        val tool = if (i % 6 == 5) Tool.ERASER else Tool.values().filter { it.isBrush }.let { it[i % it.size] }
         var x = 200f + i * 131 % 1100
         var y = 200f + i * 173 % 1500
         painting.startStroke(Brush(tool, COLORS[i % COLORS.size].second, Pattern.STARS, i % tool.widths.size, i % 3 == 0), x, y, 0)
@@ -128,6 +132,16 @@ class ReplayTest {
         watcher.replayer.stop()
         assertEquals(before, files())
         assertClosed(watcher.picture)
+    }
+
+    @Test
+    fun aPhotoShowsTheStickers() {
+        val paint = color(24)
+        val lines = sea.loadLines()
+        fun drawn(tiles: List<PaintTile>) = Bitmap.createBitmap(sea.width, sea.height, Bitmap.Config.ARGB_8888).also { Painting(sections).apply { show(tiles) }.drawPage(Canvas(it), lines, true) }
+        val photo = Photos.draw(read())
+        assertTrue(photo.sameAs(drawn(paint)))
+        assertFalse(photo.sameAs(drawn(paint.filter { it.index < 48 })))
     }
 
     /** It must end in time even if this computer can't paint it all in time. */

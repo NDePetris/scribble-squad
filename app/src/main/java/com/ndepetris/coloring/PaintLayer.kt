@@ -31,6 +31,8 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
 
     val tileCount get() = tiles.size
 
+    fun has(tile: Int) = tiles[tile] != null
+
     /** The tiles that hold something. */
     val used get() = tiles.indices.filter { tiles[it] != null }
 
@@ -64,21 +66,28 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
 
     /** Adds this layer's paint to the given tiles of another one, and leaves this one empty. */
     fun moveTo(other: PaintLayer, onto: Iterable<Int>, paint: Paint) {
+        drawOnto(other, onto, paint)
+        clear()
+    }
+
+    private fun drawOnto(other: PaintLayer, onto: Iterable<Int>, paint: Paint) {
         for (i in onto) {
             val tile = tiles[i] ?: continue
             other.canvas(i).drawBitmap(tile.bitmap, left(i).toFloat(), top(i).toFloat(), paint)
         }
-        clear()
     }
 
     /** Like [moveTo], but wherever this layer is solid, the other one's paint goes first. */
     fun replace(other: PaintLayer) {
-        for (i in used) other.canvas(i).drawBitmap(tiles[i]!!.bitmap, left(i).toFloat(), top(i).toFloat(), REMOVE)
+        drawOnto(other, used, REMOVE)
         moveTo(other, used, PLAIN)
     }
 
     /** Emptied tiles are kept for the next stroke, so drawing doesn't keep asking for memory. */
     fun clear() = tiles.indices.forEach(::empty)
+
+    /** The color of one pixel on the page. It is see-through where nothing is painted. */
+    fun pixel(x: Int, y: Int): Int = tiles[y / TILE * columns + x / TILE]?.bitmap?.getPixel(x % TILE, y % TILE) ?: Color.TRANSPARENT
 
     /** The exact pixels of a tile, or null if it is empty. */
     fun copy(tile: Int): ByteArray? = tiles[tile]?.let {
@@ -101,12 +110,12 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
         }
     }
 
-    /** A copy of everything, for saving. */
-    fun copyAll(): List<PaintTile> = used.map { PaintTile(it, copy(it)!!) }
+    /** A copy of everything, for saving. The numbers start at [first]. */
+    fun copyAll(first: Int): List<PaintTile> = used.map { PaintTile(first + it, copy(it)!!) }
 
-    fun restore(tile: PaintTile) {
+    fun restore(index: Int, tile: PaintTile) {
         tile.read(scratch)
-        getOrMake(tile.index).bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(scratch))
+        getOrMake(index).bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(scratch))
     }
 
     private fun empty(i: Int) {

@@ -11,7 +11,10 @@ data class Sheet(val id: String, val version: Int, val width: Int, val height: I
 /** What a picture is. Every log and paint file repeats it, so no single damaged file can lose it. */
 data class PictureInfo(val sheet: Sheet, val created: Long, val linesOnTop: Boolean)
 
-/** The paint on one tile. Tiles are numbered row by row. */
+/**
+ * The paint on one tile. Tiles are numbered row by row. Stickers lie above the printed lines, in tiles of their own,
+ * whose numbers go on after the last one of the page. Only a picture with stickers has any of those.
+ */
 class PaintTile private constructor(val index: Int, private val bytes: ByteArray, private val isPacked: Boolean) {
     constructor(index: Int, pixels: ByteArray) : this(index, pixels, false)
 
@@ -36,6 +39,7 @@ class PaintTile private constructor(val index: Int, private val bytes: ByteArray
             return PaintTile(index, bytes, isPacked)
         }
 
+        /** How many tiles a sheet has for its paint. It has as many again for its stickers. */
         fun countOn(sheet: Sheet) = ((sheet.width + PIXELS - 1) / PIXELS) * ((sheet.height + PIXELS - 1) / PIXELS)
     }
 }
@@ -95,21 +99,23 @@ internal class PictureFiles(folder: File) {
     private fun numbers(name: Regex) =
         folder.list().orEmpty().mapNotNull { name.matchEntire(it)?.groupValues?.get(1)?.toInt() }.sortedDescending()
 
+    /** A picture without stickers keeps format 1, which every version of the app can read. */
     fun writePaint(paint: SavedPaint, disk: Disk) = disk.replace(paint(paint.number)) { file ->
-        disk.write(file, startBlock(PAINT_MARK, paint.number, paint.info, paint.tiles.size))
+        val mark = if (paint.tiles.any { it.index >= PaintTile.countOn(paint.info.sheet) }) STICKER_PAINT_MARK else PAINT_MARK
+        disk.write(file, startBlock(mark, paint.number, paint.info, paint.tiles.size))
         for (tile in paint.tiles) disk.write(file, block(tile.encode()))
     }
 
     fun readPaint(number: Int): SavedPaint = BlockReader(paint(number)).use { file ->
         try {
-            val (info, count) = readStart(file, PAINT_MARK, number)
+            val (info, count, places) = readStart(file, PAINT_MARKS, number)
             val tiles = List(count) { (file.next(PaintTile.BYTES + 100) ?: throw DamagedException("Tiles are missing")).decode(PaintTile::decode) }
             if (file.next(1) != null) throw DamagedException("The paint file is too long")
-            val places = tiles.map { it.index }
+            val used = tiles.map { it.index }
             // Unpacks everything once, so that broken pixels show up while there is still other paint to choose.
             val pixels = ByteArray(PaintTile.BYTES)
             tiles.forEach { it.read(pixels) }
-            if (places != places.distinct().sorted() || places.any { it !in 0 until PaintTile.countOn(info.sheet) }) throw DamagedException("Tiles are out of place")
+            if (used != used.distinct().sorted() || used.any { it !in 0 until places }) throw DamagedException("Tiles are out of place")
             SavedPaint(number, info, tiles)
         } catch (e: CutShortException) {
             throw DamagedException(e.message!!)
@@ -123,7 +129,7 @@ internal class PictureFiles(folder: File) {
      * For each of the [paints] it also notes what was on the page at that point. It ignores what comes after [limit].
      */
     fun scanLog(baseline: Int, paints: List<Int>, limit: Long = Long.MAX_VALUE, canPaint: (Action) -> Boolean): LogScan = BlockReader(log(baseline), limit).use { file ->
-        val scan = LogScan(readStart(file, LOG_MARK, baseline).first, baseline)
+        val scan = LogScan(readStart(file, LOG_MARKS, baseline).info, baseline)
         val timeline = Timeline()
         try {
             while (true) {
@@ -163,10 +169,10 @@ internal class PictureFiles(folder: File) {
 
     /** From the newest file that can still say it. Null if this isn't a picture. */
     fun readInfo(): PictureInfo? {
-        val files = logs().map { Triple(log(it), LOG_MARK, it) } + paints().map { Triple(paint(it), PAINT_MARK, it) }
-        for ((file, mark, number) in files) {
+        val files = logs().map { Triple(log(it), LOG_MARKS, it) } + paints().map { Triple(paint(it), PAINT_MARKS, it) }
+        for ((file, marks, number) in files) {
             try {
-                return BlockReader(file).use { readStart(it, mark, number).first }
+                return BlockReader(file).use { readStart(it, marks, number).info }
             } catch (_: IOException) {
             }
         }
@@ -182,11 +188,14 @@ internal class PictureFiles(folder: File) {
         )
     }
 
-    /** What the picture is, and how many tiles follow. */
-    private fun readStart(file: BlockReader, mark: Int, number: Int): Pair<PictureInfo, Int> {
+    /** What the picture is, how many tiles follow, and how many places for tiles there are. */
+    private data class Start(val info: PictureInfo, val tiles: Int, val places: Int)
+
+    private fun readStart(file: BlockReader, marks: List<Int>, number: Int): Start {
         val bytes = file.next(MOST_START) ?: throw DamagedException("The file is empty")
         return bytes.decode {
-            if (getInt() != mark || getInt() != number) throw DamagedException("This is another file")
+            val mark = getInt()
+            if (mark !in marks || getInt() != number) throw DamagedException("This is another file")
             val tiles = getInt()
             val (version, width, height) = List(3) { getInt() }
             val sections = getInt()
@@ -196,8 +205,9 @@ internal class PictureFiles(folder: File) {
             val sizes = 1..SheetProcessor.LONG_EDGE
             if (width !in sizes || height !in sizes) throw DamagedException("A page can't be $width x $height")
             val sheet = Sheet(String(id), version, width, height, sections)
-            if (tiles !in 0..PaintTile.countOn(sheet)) throw DamagedException("$tiles tiles don't fit")
-            PictureInfo(sheet, created, linesOnTop) to tiles
+            val places = PaintTile.countOn(sheet) * if (mark == STICKER_PAINT_MARK) 2 else 1
+            if (tiles !in 0..places) throw DamagedException("$tiles tiles don't fit")
+            Start(PictureInfo(sheet, created, linesOnTop), tiles, places)
         }
     }
 
@@ -205,6 +215,11 @@ internal class PictureFiles(folder: File) {
         /** "SSA1" and "SSP1": Scribble Squad actions and paint, format 1. */
         const val LOG_MARK = 0x53534131
         const val PAINT_MARK = 0x53535031
+
+        /** "SSP2": the same, with places for stickers after those for paint. */
+        const val STICKER_PAINT_MARK = 0x53535032
+        val LOG_MARKS = listOf(LOG_MARK)
+        val PAINT_MARKS = listOf(PAINT_MARK, STICKER_PAINT_MARK)
         const val MOST_START = 10_000
         val LOG_NAME = Regex("actions-(\\d{1,9})\\.log")
         val PAINT_NAME = Regex("paint-(\\d{1,9})\\.bin")

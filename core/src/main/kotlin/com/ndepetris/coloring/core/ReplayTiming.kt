@@ -2,7 +2,7 @@ package com.ndepetris.coloring.core
 
 /**
  * When each step of a replay is on the screen. Strokes keep their own rhythm, pauses are gone, and everything together
- * is as much faster or slower as it takes to last 3 to 30 seconds. [durations] has 0 for a fill.
+ * is as much faster or slower as it takes to last 3 to 30 seconds. [durations] has 0 for a fill or sticker.
  *
  * This is only about showing. The brushes always get the times that the child's finger took.
  */

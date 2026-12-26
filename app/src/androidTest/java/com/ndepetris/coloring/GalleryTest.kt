@@ -98,6 +98,13 @@ class GalleryTest {
         assertColor(Color.rgb(30, 160, 60), previews.make(entry(), sea)!!)
         onThread { }
         assertEquals(1, picture.folder.list()!!.count { it.startsWith("preview") })
+
+        painting.holdSticker(Sticker.HEART, Color.rgb(20, 60, 200), 1, 700f, 750f)
+        picture.saver.painted(painting.finishSticker()!!)
+        picture.saver.savePaint(painting.copyPaint())
+        onThread { }
+        assertColor(Color.rgb(20, 60, 200), previews.make(entry(), sea)!!)
+        onThread { }
         assertTrue(entry().isPreviewFresh)
     }
 

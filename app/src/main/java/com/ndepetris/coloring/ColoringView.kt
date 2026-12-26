@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -20,10 +21,15 @@ import com.ndepetris.coloring.core.TouchRules
 @SuppressLint("ViewConstructor") // Only made in code.
 class ColoringView(context: Context, private val lines: Bitmap, private val painting: Painting) : View(context), TouchRules.Actions {
     var tool = Tool.PENCIL
+        set(value) {
+            field = value
+            isPicking = false
+        }
     var size = 1
     var color = Color.BLACK
     var fillPattern = Pattern.SOLID
     var brushPattern = Pattern.RAINBOW
+    var sticker = Sticker.PENCIL
     var stayInside = true
     var linesOnTop = true
         set(value) {
@@ -32,6 +38,15 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             invalidate()
             onPainted(false)
         }
+
+    /** The next touch takes a color from the page instead of painting. */
+    var isPicking = false
+
+    /** Runs when a touch has picked a color, which is then [color]. */
+    var onPicked: () -> Unit = {}
+
+    /** Where on the screen a finger is picking, and the color there. */
+    private var picking: Triple<Float, Float, Int>? = null
 
     /** Knows which frames showed new paint. */
     val speed = DrawingSpeed()
@@ -77,9 +92,14 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     private var fillAt: Pair<Float, Float>? = null
     private var touchTime = 0L
 
+    /** While a sticker is under the finger. */
+    private var isHolding = false
+
     /** Until the next finger lands, touches do nothing. */
     private var isTouchOver = false
     private var quietUntil = 0L
+
+    private val pickedPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** True when a stroke has changed since the last frame. */
     private var strokeChanged = false
@@ -93,10 +113,13 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(DESK)
+        canvas.save()
         canvas.translate(position.left, position.top)
         canvas.scale(position.scale, position.scale)
         canvas.clipRect(0, 0, lines.width, lines.height)
         painting.drawPage(canvas, lines, linesOnTop)
+        canvas.restore()
+        picking?.let { (x, y, color) -> drawPicked(canvas, x, y, color) }
         speed.drew(System.nanoTime(), strokeChanged)
         strokeChanged = false
     }
@@ -143,12 +166,34 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         return width > palmWidth
     }
 
+    /** A drop of the color above the finger, or below it at the top of the screen. */
+    private fun drawPicked(canvas: Canvas, x: Float, y: Float, color: Int) {
+        val size = PICKED_DP * resources.displayMetrics.density
+        val middle = if (y > 3 * size) y - 2 * size else y + 2 * size
+        for ((radius, ring) in listOf(size to INK, size * 0.93f to Color.WHITE, size * 0.82f to color)) {
+            canvas.drawCircle(x, middle, radius, pickedPaint.apply { this.color = ring })
+        }
+    }
+
+    private fun pick(x: Float, y: Float) {
+        val pageX = position.pageX(x)
+        val pageY = position.pageY(y)
+        picking = if (painting.isOnPage(pageX, pageY)) Triple(x, y, painting.colorAt(pageX, pageY)) else null
+        invalidate()
+    }
+
     override fun startStroke(x: Float, y: Float, time: Long) {
+        if (isPicking) return pick(x, y)
         val pageX = position.pageX(x)
         val pageY = position.pageY(y)
         if (tool == Tool.FILL) {
             fillAt = pageX to pageY
             return
+        }
+        if (tool == Tool.STICKER) {
+            painting.holdSticker(sticker, color, size, pageX, pageY)
+            isHolding = true
+            return invalidate()
         }
         strokeStart = SystemClock.uptimeMillis()
         isDrawing = true
@@ -157,12 +202,31 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     }
 
     override fun moveStroke(x: Float, y: Float, time: Long) {
+        if (isPicking) return pick(x, y)
+        if (isHolding) {
+            painting.moveSticker(position.pageX(x), position.pageY(y))
+            return invalidate()
+        }
         if (!isDrawing) return
         painting.moveStroke(position.pageX(x), position.pageY(y), time)
         showStroke()
     }
 
     override fun finishStroke() {
+        if (isPicking) {
+            val picked = picking ?: return // Beside the page, so the child can try again.
+            picking = null
+            isPicking = false
+            color = picked.third
+            invalidate()
+            return onPicked()
+        }
+        if (isHolding) {
+            isHolding = false
+            val action = painting.finishSticker()?.also { saver?.painted(it) }
+            invalidate()
+            return onPainted(action != null && sticker.isStamp)
+        }
         val spot = fillAt
         if (spot != null) {
             fillAt = null
@@ -177,8 +241,16 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     }
 
     override fun cancelStroke() {
+        if (isPicking) {
+            picking = null
+            return invalidate()
+        }
         if (fillAt != null) {
             fillAt = null
+        } else if (isHolding) {
+            isHolding = false
+            painting.cancelStroke()
+            invalidate()
         } else {
             painting.cancelStroke()
             endStroke(usedColor = false)
@@ -224,5 +296,6 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
 
         /** About an inch. A child's fingertip is less than half of that. */
         private const val PALM_DP = 160
+        private const val PICKED_DP = 34
     }
 }

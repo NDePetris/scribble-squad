@@ -22,7 +22,7 @@ class Artwork internal constructor(
     val start get() = begin.orEmpty()
     val steps get() = active.size
 
-    /** How long the child took for each step, in milliseconds. 0 for a fill. */
+    /** How long the child took for each step, in milliseconds. 0 for a fill or sticker. */
     val durations get() = active.map { scan!!.durations[it - scan.baseline - 1] }
 
     fun step(i: Int): Action = files.readAction(log!!, scan!!, active[i])

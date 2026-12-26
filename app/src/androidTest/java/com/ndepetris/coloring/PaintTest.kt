@@ -204,6 +204,6 @@ class PaintTest {
     private companion object {
         const val SIZE = 600
         const val STEP_MS = 100L
-        val BRUSHES = Tool.values().toList() - Tool.FILL - Tool.ERASER
+        val BRUSHES = Tool.values().filter { it.isBrush } - Tool.ERASER
     }
 }

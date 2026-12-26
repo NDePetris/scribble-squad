@@ -7,7 +7,7 @@ Button names come from Amazon's help pages as of December 2026 and may differ sl
 - `app-release.apk`, the signed app
 - `icon-512.png`, for the app icon field
 
-The newest app and icon are in the Scribble Squad project's files, named `packs/scribble-squad-0.0.13.apk` and `steps-6-to-8/squad-icon-512.png`.
+The newest app and icon are in the Scribble Squad project's files, named `release-1.2/scribble-squad-0.0.15.apk` and `steps-6-to-8/squad-icon-512.png`.
 
 Don't also copy the APK onto a tablet by hand. Amazon re-signs the app, so a hand-installed copy and an Amazon copy can't update each other.
 
@@ -81,7 +81,9 @@ sha256sum app-release.apk
 | 10 | 0.0.10 | `f19c31c` | `bf741ffc316dec4178268d530c60e1f4775440d551568e17fc5799f1c75d4333` | Review fixes, the watercolor squad and the new icon. Not installed yet |
 | 11 | 0.0.11 | `b19258f` | `b110740b0c120d1f3d0a65de29b8b6fb7e86b4b6cf607fc7b1f5d14fe3695ef5` | Private packs, the parent area, replay and Save to Photos. Updating from build 10 on an emulator left every saved picture file unchanged. Replaced by build 12 after a review |
 | 12 | 0.0.12 | `7bd621a` | `1ce77963a74f88e62179199fc299558c3a38b25a7d032376b43a9c3c74e31748` | Review fixes, and replay numbers for the tablet test. Updating from build 11 on an emulator left every saved picture file unchanged. Not installed on a tablet yet |
-| 13 | 0.0.13 | `ee5e211` | `52aa6556a4c0297e2932fe99753d473395d5d8988c06a693f180461c38741881` | Five new private packs, 65 sheets. Updating from build 12 on an emulator left every saved picture file unchanged. Not installed on a tablet yet |
+| 13 | 0.0.13 | `ee5e211` | `52aa6556a4c0297e2932fe99753d473395d5d8988c06a693f180461c38741881` | Five new private packs, 65 sheets. Updating from build 12 on an emulator left every saved picture file unchanged. Replaced by build 14 |
+| 14 | 0.0.14 | `6c60a6b` | `4529c726cf9d255952f43fdf7088dc0621f7aaee186a452ac242323f6abb5fb5` | Release 1.2: stickers, glitter, more patterns, the color mixer and the eyedropper. Updating from build 13 on an emulator left every saved picture file unchanged. Replaced by build 15 after a review. No picture made with it needs to be kept |
+| 15 | 0.0.15 | `9cd6a47` | `78e100f8ffee5e3d325aecdbf033a95a484c794acfc4876d3767531818c57aa4` | Review fixes: only the eraser changes stickers, and paint files with stickers have their own format. Updating from build 13 on an emulator left every saved picture file unchanged. Older builds can't read stickers, so don't go back. The sticker test in `device-check.md` comes before it goes to the children. Not installed on a tablet yet |
 
 ## Signing key
 

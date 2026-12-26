@@ -26,7 +26,7 @@ class UndoRoomTest {
 
     /** Strokes with every brush and the eraser, at least [reach] / 2 long each way, inside and outside the lines. */
     private fun Painting.scribble(reach: Int, moves: Int, sizes: IntRange) {
-        val brush = Brush(any(Tool.values().toList() - Tool.FILL), color(), any(Pattern.values().toList() - Pattern.SOLID), any(sizes.toList()), random.nextInt(3) > 0)
+        val brush = Brush(any(Tool.values().filter { it.isBrush }), color(), any(Pattern.values().toList() - Pattern.SOLID), any(sizes.toList()), random.nextInt(3) > 0)
         var x = random.nextInt(WIDTH)
         var y = random.nextInt(HEIGHT)
         startStroke(brush, x.toFloat(), y.toFloat(), 0)
@@ -71,6 +71,27 @@ class UndoRoomTest {
             painting.finishStroke()
         }
         assertKeepsThirty("whole-page scribbles over pencil", painting) { scribble(900, 8, 2..3) }
+    }
+
+    /** Every tile holds pencil and stickers, and then more stickers, long erasing and strokes come on top. */
+    @Test
+    fun aPageCoveredWithStickersFits() {
+        val painting = Painting(sections, 64 * MB)
+        fun stick(x: Int, y: Int) {
+            painting.holdSticker(any(Sticker.values().toList()), color(), 3, x.toFloat(), y.toFloat())
+            painting.finishSticker()
+        }
+        for (y in 0 until HEIGHT step 64) {
+            painting.startStroke(Brush(Tool.PENCIL, color(), Pattern.SOLID, 3, false), 0f, y.toFloat(), 0)
+            painting.moveStroke(WIDTH.toFloat(), y.toFloat(), 500)
+            painting.finishStroke()
+        }
+        for (y in 200 until HEIGHT step 330) for (x in 200 until WIDTH step 330) stick(x, y)
+        assertKeepsThirty("a page covered with stickers", painting) {
+            if (random.nextInt(3) == 0) stick(random.nextInt(WIDTH), random.nextInt(HEIGHT)) else scribble(900, 8, 2..3)
+        }
+        Log.i("UndoRoomTest", "a page covered with stickers: %d MB for the canvas".format(painting.paintBytes / MB))
+        assertTrue("${painting.paintBytes / MB} MB", painting.paintBytes <= 60 * MB)
     }
 
     private companion object {

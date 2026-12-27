@@ -20,13 +20,16 @@ import com.ndepetris.coloring.core.Picture
 import com.ndepetris.coloring.core.Placement
 import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.SheetKind
+import com.ndepetris.coloring.core.StickerPlace
 import com.ndepetris.coloring.core.StrokePath
 import com.ndepetris.coloring.core.Symmetry
 import com.ndepetris.coloring.core.TileCopy
 import com.ndepetris.coloring.core.UndoHistory
 import java.nio.ByteBuffer
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /** What a stroke is made with. */
 data class Brush(val tool: Tool, val color: Int, val pattern: Pattern, val size: Int, val stayInside: Boolean)
@@ -47,6 +50,9 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
 
     /** The sticker under the finger. */
     private var held: Held? = null
+
+    /** The newest sticker, which a child can still move, resize and turn. It isn't part of the picture until [settle]. */
+    private var loose: Held? = null
     private var isReplaying = false
 
     /** Children often stay in one section for a while, so the last mask is kept. */
@@ -313,40 +319,81 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         return if (isChanged) Action.Fill(Tool.LOOK, x, y, color, Pattern.SOLID.id) else null
     }
 
-    private class Held(val sticker: Sticker, val color: Int, val size: Int, var x: Float, var y: Float) {
-        val place: RectF
-            get() {
-                val reach = Tool.STICKER.widths[size] / 2
-                return RectF(x - reach, y - reach, x + reach, y + reach)
-            }
+    private class Held(val sticker: Sticker, val color: Int, val place: StickerPlace) {
+        fun at(place: StickerPlace) = Held(sticker, color, place)
+
+        fun draw(canvas: Canvas) = place.run {
+            canvas.save()
+            if (angle != 0f) canvas.rotate(angle, x, y)
+            sticker.draw(canvas, RectF(x - width / 2, y - width / 2, x + width / 2, y + width / 2), color)
+            canvas.restore()
+        }
+
+        fun toAction(): Action {
+            val size = if (place.angle == 0f) Tool.STICKER.widths.indexOf(place.width) else -1
+            return if (size >= 0) Action.Sticker(Tool.LOOK, sticker.id, place.x, place.y, size, color) else Action.ShapedSticker(Tool.LOOK, sticker.id, place, color)
+        }
     }
+
+    /** Where the loose sticker lies, or null if there is none. */
+    var loosePlace: StickerPlace?
+        get() = loose?.place
+        set(value) {
+            loose = value?.let { loose?.at(it) }
+        }
 
     /** Holds a sticker over the page. It isn't part of the picture until [finishSticker], and [cancelStroke] takes it away. */
     fun holdSticker(sticker: Sticker, color: Int, size: Int, x: Float, y: Float) {
-        held = Held(sticker, color, size, x, y)
+        held = Held(sticker, color, StickerPlace(x, y, Tool.STICKER.widths[size]))
     }
 
     fun moveSticker(x: Float, y: Float) {
-        held?.x = x
-        held?.y = y
+        held = held?.run { at(place.copy(x = x, y = y)) }
     }
 
-    /** Puts the sticker down if its middle is on the page. Returns what to save, or null if nothing changed. */
+    /** Puts the held sticker down if its middle is on the page. Returns what to save, or null if nothing changed. */
     fun finishSticker(): Action? {
-        val done = held ?: return null
+        val done = takeHeld() ?: return null
+        return stick(done)
+    }
+
+    /**
+     * Lets go of the held sticker, which is then the loose one if its middle is on the page. The one that was loose
+     * settles. Returns what to save, or null if nothing changed.
+     */
+    fun dropSticker(): Action? {
+        val done = takeHeld() ?: return null
+        return settle().also { loose = done }
+    }
+
+    /** Makes the loose sticker a part of the picture. Returns what to save, or null if nothing changed. */
+    fun settle(): Action? {
+        val done = loose ?: return null
+        loose = null
+        return stick(done)
+    }
+
+    private fun takeHeld(): Held? {
+        val done = held
         held = null
-        if (!isOnPage(done.x, done.y)) return null
+        return done?.takeIf { isOnPage(it.place.x, it.place.y) }
+    }
+
+    private fun stick(done: Held): Action? {
         val place = done.place
+        val turn = Math.toRadians(place.angle.toDouble())
+        // Turned, its corners reach farther, and its edges are smoothed over one more pixel.
+        val spare = if (place.angle == 0f) 0 else 1
         for (copy in copies) {
-            // Turned, its corners reach farther.
-            val reach = place.width() / 2 * (abs(copy.xx) + abs(copy.xy))
-            val x = copyX(copy, done.x, done.y)
-            val y = copyY(copy, done.x, done.y)
-            stickers.tilesIn(x - reach, y - reach, x + reach, y + reach) { live.canvas(it).drawCopy(copy) { done.sticker.draw(this, place, done.color) } }
+            val across = abs(copy.xx * cos(turn) + copy.xy * sin(turn)) + abs(copy.xy * cos(turn) - copy.xx * sin(turn))
+            val reach = if (spare == 0) place.width / 2 * (abs(copy.xx) + abs(copy.xy)) else place.width / 2 * across.toFloat() + spare
+            val x = copyX(copy, place.x, place.y)
+            val y = copyY(copy, place.x, place.y)
+            stickers.tilesIn(x - reach, y - reach, x + reach, y + reach) { live.canvas(it).drawCopy(copy) { done.draw(this) } }
         }
         val touched = live.used
         val isChanged = change(emptyList(), touched) { live.moveTo(stickers, touched, plain) }
-        return if (isChanged) Action.Sticker(Tool.LOOK, done.sticker.id, done.x, done.y, done.size, done.color) else null
+        return if (isChanged) done.toAction() else null
     }
 
     /** Draws something where a copy of it belongs, turned or reflected like the copy. */
@@ -422,6 +469,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
                     holdSticker(Sticker.of(action.sticker)!!, action.color, action.size, action.x, action.y)
                     finishSticker()
                 }
+                is Action.ShapedSticker -> quietly { stick(Held(Sticker.of(action.sticker)!!, action.color, action.place)) }
                 else -> Unit
             }
             return true
@@ -457,10 +505,10 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         return true
     }
 
-    /** Nothing happens in the middle of a stroke. */
-    fun undo() = stroke == null && held == null && history.undo(::swap)
+    /** Nothing happens in the middle of a stroke, or while a sticker is loose. */
+    fun undo() = stroke == null && held == null && loose == null && history.undo(::swap)
 
-    fun redo() = stroke == null && held == null && history.redo(::swap)
+    fun redo() = stroke == null && held == null && loose == null && history.redo(::swap)
 
     private fun swap(change: Change): Change {
         val replaced = copy(change.tiles.keys)
@@ -498,7 +546,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         } else {
             stickers.drawOn(canvas, plain)
         }
-        held?.run { for (copy in copies) canvas.drawCopy(copy) { sticker.draw(this, place, color) } }
+        for (sticker in listOfNotNull(loose, held)) for (copy in copies) canvas.drawCopy(copy) { sticker.draw(this) }
     }
 
     /** The whole page: paper, paint, the printed lines above or below the paint, and stickers on top. */
@@ -526,6 +574,8 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             }
             is Action.Fill -> Pattern.of(action.pattern) != null && action.version == Tool.LOOK
             is Action.Sticker -> Sticker.of(action.sticker) != null && action.size in Tool.STICKER.widths.indices && action.version == Tool.LOOK
+            is Action.ShapedSticker ->
+                Sticker.of(action.sticker) != null && action.place.width in StickerPlace.SMALLEST..StickerPlace.LARGEST && action.version == Tool.LOOK
             else -> true
         }
 

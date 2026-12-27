@@ -1,10 +1,12 @@
 package com.ndepetris.coloring
 
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.widget.TextView
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ndepetris.coloring.core.SheetKind
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -194,6 +196,47 @@ class ScreensTest {
         val castle = app.waitForColoring()
         assertEquals(1, app.onScreen { castle.page.saver!!.completed })
         assertEquals(setOf("generated/castle", "generated/rocket-trip"), pictures().map { it.info.sheet.id }.toSet())
+    }
+
+    /** However a child leaves, the picture and its preview have the sticker once, without its outline. */
+    @Test
+    fun aLooseStickerSettlesWhenTheChildLeaves() {
+        val ways = mapOf<String, () -> Unit>(
+            "Home" to { app.tap("Home") },
+            "Back" to { app.onScreen { @Suppress("DEPRECATION") app.main.onBackPressed() } },
+            "another app" to {
+                app.onScreen { InstrumentationRegistry.getInstrumentation().callActivityOnStop(app.main) }
+                app.onScreen { app.main.goHome() }
+            },
+        )
+        for ((name, leave) in ways) {
+            app.tap("Draw")
+            val screen = app.waitForColoring()
+            app.tap("Stickers")
+            app.onScreen { screen.closeOpen() }
+            app.tapPage(screen.page, 0.5f, 0.5f)
+            assertTrue(name, app.onScreen { screen.page.isLoose })
+            app.tap("Hide")
+            app.tap("Show tools")
+            app.onScreen { app.main.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            app.waitFor("landscape") { screen.page.takeIf { app.main.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE } }
+            app.onScreen { app.main.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            app.waitFor("portrait") { screen.page.takeIf { app.main.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT } }
+            assertTrue("$name: still loose", app.onScreen { screen.page.isLoose })
+            val saver = screen.page.saver!!
+            assertEquals(0, saver.completed)
+            leave()
+            app.waitFor("Home") { app.find("Art Studio") }
+            assertFalse(name, screen.page.isLoose)
+            assertEquals(name, 1, saver.completed)
+            val entry = pictures().first()
+            val page = app.main.pages.getValue(entry.info.sheet.id)
+            val preview = Previews(app.main.store, MainActivity.savingThread).make(entry, page)!!
+            val direct = Painting(page.loadSections(), mostUndoBytes = 0, page.kind).apply { open(app.onSavingThread { app.main.store.openLatest(entry.info.sheet) }) }
+            assertFalse("$name: it is on the page", direct.isBlank)
+            assertTrue("$name: and in the preview", marksNear(preview, preview.width / 2f, preview.height / 2f) > 0)
+        }
+        assertEquals(3, pictures().size)
     }
 
     /** More actions must not put off paint that is urgent. */

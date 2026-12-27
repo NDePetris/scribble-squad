@@ -117,6 +117,7 @@ class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen
     }
 
     override fun pause() {
+        page.settle()
         page.removeCallbacks(savePaint)
         savePaint()
     }
@@ -124,6 +125,7 @@ class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen
     /** From here on the saver finishes by itself, whatever the child does next. */
     override fun close() {
         page.endTouch(quietMs = 0)
+        page.settle()
         page.removeCallbacks(savePaint)
         page.saver = null
         page.onPainted = {}

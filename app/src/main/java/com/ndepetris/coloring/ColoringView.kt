@@ -25,14 +25,27 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     val kind get() = painting.kind
     var tool = if (painting.kind.reveal != null) Tool.SCRATCH else Tool.PENCIL
         set(value) {
+            if (value != field) settle()
             field = value
             isPicking = false
         }
     var size = 1
+        set(value) {
+            if (value != field) settle()
+            field = value
+        }
     var color = Color.BLACK
+        set(value) {
+            if (value != field) settle()
+            field = value
+        }
     var fillPattern = Pattern.SOLID
     var brushPattern = Pattern.RAINBOW
     var sticker = Sticker.PENCIL
+        set(value) {
+            if (value != field) settle()
+            field = value
+        }
     var stayInside = true
     var linesOnTop = true
         set(value) {
@@ -44,6 +57,10 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
 
     /** The next touch takes a color from the page instead of painting. */
     var isPicking = false
+        set(value) {
+            if (value) settle() // So that its colors can be picked too.
+            field = value
+        }
 
     /** Runs when a touch has picked a color, which is then [color]. */
     var onPicked: () -> Unit = {}
@@ -57,11 +74,14 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     /** Keeps the picture. Without one, nothing is saved. */
     var saver: PictureSaver? = null
 
-    /** Runs when a stroke ends, however it ends, and after a fill, undo, redo or change of [linesOnTop]. */
+    /** Runs when a stroke ends, however it ends, and after a fill, a sticker, undo, redo or change of [linesOnTop]. */
     var onPainted: () -> Unit = {}
 
-    val canUndo get() = painting.canUndo
-    val canRedo get() = painting.canRedo
+    internal val isLoose get() = painting.loosePlace != null
+    val canUndo get() = isLoose || painting.canUndo
+
+    /** Not while a sticker is loose, because it is a new step, and those end what could be redone. */
+    val canRedo get() = !isLoose && painting.canRedo
 
     /** The widest touch so far, in dp, to compare with [PALM_DP]. Screens differ in how they report it. */
     var widestTouch = 0f
@@ -95,8 +115,9 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     private var fillAt: Pair<Float, Float>? = null
     private var touchTime = 0L
 
-    /** While a sticker is under the finger. */
-    private var isHolding = false
+    /** What the finger does with stickers. */
+    private var grip: Grip? = null
+    private val handle = StickerHandle(resources.displayMetrics.density)
 
     /** Until the next finger lands, touches do nothing. */
     private var isTouchOver = false
@@ -128,6 +149,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         painting.drawPage(canvas, lines, linesOnTop)
         if (painting.isBlank) drawGuides(canvas)
         canvas.restore()
+        painting.loosePlace?.let { if (grip != Grip.NEW) handle.draw(canvas, it, position, width, height, isHeld = grip != null) }
         picking?.let { (x, y, color) -> drawPicked(canvas, x, y, color) }
         speed.drew(System.nanoTime(), strokeChanged)
         strokeChanged = false
@@ -175,6 +197,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
 
     /** Keeps what is being drawn, and ignores fingers that are down or land in the next [quietMs]. */
     fun endTouch(quietMs: Long) {
+        handle.isTap = false
         touch.finish()
         isTouchOver = true
         quietUntil = SystemClock.uptimeMillis() + quietMs
@@ -218,22 +241,24 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             fillAt = pageX to pageY
             return
         }
-        if (tool == Tool.STICKER) {
-            painting.holdSticker(sticker, color, size, pageX, pageY)
-            isHolding = true
-            return invalidate()
-        }
         strokeStart = SystemClock.uptimeMillis()
         isDrawing = true
+        if (tool == Tool.STICKER) {
+            val place = painting.loosePlace
+            grip = if (place == null) Grip.NEW else handle.grab(place, x, y, touchTime, position, width, height)
+            if (grip == Grip.NEW) painting.holdSticker(sticker, color, size, pageX, pageY)
+            return showStroke()
+        }
         painting.startStroke(Brush(tool, color, brushPattern, size, stayInside), pageX, pageY, time)
         showStroke()
     }
 
     override fun moveStroke(x: Float, y: Float, time: Long) {
         if (isPicking) return pick(x, y)
-        if (isHolding) {
-            painting.moveSticker(position.pageX(x), position.pageY(y))
-            return invalidate()
+        if (grip != null) {
+            if (grip == Grip.NEW) painting.moveSticker(position.pageX(x), position.pageY(y))
+            else if (isLoose) painting.loosePlace = handle.drag(x, y, position, lines.width, lines.height)
+            return showStroke()
         }
         if (!isDrawing) return
         painting.moveStroke(position.pageX(x), position.pageY(y), time)
@@ -249,11 +274,15 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             invalidate()
             return onPicked()
         }
-        if (isHolding) {
-            isHolding = false
-            painting.finishSticker()?.let { saver?.painted(it) }
-            invalidate()
-            return onPainted()
+        if (grip != null) {
+            if (grip == Grip.STICKER && isLoose && handle.isTap && touchTime - handle.time <= TAP_MS) {
+                painting.holdSticker(sticker, color, size, position.pageX(handle.x), position.pageY(handle.y))
+                grip = Grip.NEW
+            }
+            if (grip == Grip.NEW) painting.dropSticker()?.let { saver?.painted(it) }
+            grip = null
+            if (tool != Tool.STICKER) settle() // Another finger chose a tool meanwhile.
+            return endStroke()
         }
         val spot = fillAt
         if (spot != null) {
@@ -275,10 +304,10 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         }
         if (fillAt != null) {
             fillAt = null
-        } else if (isHolding) {
-            isHolding = false
-            painting.cancelStroke()
-            invalidate()
+        } else if (grip != null) {
+            if (grip == Grip.NEW) painting.cancelStroke() else if (isLoose) painting.loosePlace = handle.before
+            grip = null
+            endStroke()
         } else {
             painting.cancelStroke()
             endStroke()
@@ -297,7 +326,22 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         invalidate()
     }
 
+    /**
+     * Makes the loose sticker a part of the picture and saves it. Everything that ends its time comes here, and calling
+     * it again does nothing. Says whether that was a step.
+     */
+    fun settle(): Boolean {
+        if (!isLoose) return false
+        val action = painting.settle()
+        if (action != null) saver?.painted(action)
+        invalidate()
+        onPainted()
+        return action != null
+    }
+
+    /** A loose sticker settles first, so that Redo can bring it back. If it changed nothing, no older step goes instead. */
     fun undo() {
+        if (isLoose && !settle()) return
         if (painting.undo()) {
             saver?.undone()
             invalidate()
@@ -325,5 +369,8 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         /** About an inch. A child's fingertip is less than half of that. */
         private const val PALM_DP = 160
         private const val PICKED_DP = 34
+
+        /** A finger that stays longer on the loose sticker wants to move it, and doesn't put another there. */
+        private const val TAP_MS = 250L
     }
 }

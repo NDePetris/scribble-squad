@@ -53,7 +53,12 @@ class SavingTest {
                 3, 4 -> painting.fill(x, y, color, Pattern.values()[random.nextInt(12)])?.let { done { picture?.saver?.painted(it) } }
                 5 -> {
                     painting.holdSticker(Sticker.values()[random.nextInt(36)], color, random.nextInt(4), x, y)
-                    painting.finishSticker()?.let { done { picture?.saver?.painted(it) } }
+                    val action = if (random.nextBoolean()) painting.finishSticker() else {
+                        painting.dropSticker()
+                        painting.loosePlace = painting.loosePlace?.copy(width = 100f + random.nextInt(600), angle = random.nextInt(360) - 180f)
+                        painting.settle()
+                    }
+                    action?.let { done { picture?.saver?.painted(it) } }
                 }
                 else -> {
                     val tool = (Tool.values().filter { it.isBrush })[random.nextInt(5)]

@@ -37,8 +37,8 @@ class AppDriver {
         return result!!.getOrThrow()
     }
 
-    fun <T> waitFor(what: String, look: () -> T?): T {
-        val end = SystemClock.uptimeMillis() + 30_000
+    fun <T> waitFor(what: String, seconds: Int = 30, look: () -> T?): T {
+        val end = SystemClock.uptimeMillis() + seconds * 1000
         while (true) {
             onScreen(look)?.let { return it }
             assertTrue("no $what", SystemClock.uptimeMillis() < end)

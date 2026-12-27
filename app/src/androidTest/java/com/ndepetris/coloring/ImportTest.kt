@@ -68,14 +68,14 @@ class ImportTest {
 
     private fun isOn(name: String) = app.onScreen { app.find(name)!!.isEnabled }
     private fun tapWhenOn(name: String) {
-        app.waitFor(name) { app.find(name)?.takeIf { it.isEnabled } }
-        app.tap(name)
+        val button = app.waitFor(name) { app.find(name)?.takeIf { it.isEnabled } }
+        app.onScreen { button.performClick() }
     }
 
     private fun review(): ReviewScreen {
         tapWhenOn("Next")
         val screen = app.waitFor("the review") { app.main.screen as? ReviewScreen }
-        app.waitFor("the parts") { screen.found }
+        app.waitFor("the parts", FINDING) { screen.found }
         return screen
     }
 
@@ -151,6 +151,7 @@ class ImportTest {
             app.onScreen { app.main.show(MySheetsScreen(app.main)) }
             app.tap("Delete")
             confirm { (app.main.screen as MySheetsScreen).question }
+            app.onScreen { } // The dialog only passes the tap on.
             app.onSavingThread { }
             app.onScreen { }
         }
@@ -183,11 +184,11 @@ class ImportTest {
         val first = screen.found!!
         assertTrue(isOn("Add"))
         app.onScreen { repeat(2) { app.find("Close More")!!.performClick() }; assertFalse("the page doesn't fit the settings", app.find("Add")!!.isEnabled) }
-        app.waitFor("the new page") { screen.found?.takeIf { it !== first } }
+        app.waitFor("the new page", FINDING) { screen.found?.takeIf { it !== first } }
         assertEquals("several taps make one page", 8, screen.found!!.settings.gapBridge)
         tapWhenOn("Reset")
         assertFalse(isOn("Add"))
-        app.waitFor("the page as it was") { screen.found?.takeIf { it.settings.gapBridge == 4 } }
+        app.waitFor("the page as it was", FINDING) { screen.found?.takeIf { it.settings.gapBridge == 4 } }
         assertTrue(first.page.sections.contentEquals(screen.found!!.page.sections))
         app.tap("Show Original")
         app.tap("Show Parts")
@@ -269,6 +270,7 @@ class ImportTest {
         context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         app.waitFor("Home in the background") { app.main.screen as? HomeScreen }
         assertTrue(app.main.stage.isWaiting)
+        app.waitFor("the background") { if (app.main.window.decorView.visibility != View.VISIBLE) true else null }
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         app.waitFor("the app") { if (app.main.hasWindowFocus()) true else null }
 
@@ -314,5 +316,10 @@ class ImportTest {
         val lines = ImportedPage(sheet).loadLines()
         assertEquals(255, Color.alpha(lines.getPixel(1, 1)))
         assertEquals(0, Color.alpha(lines.getPixel(64, 64)))
+    }
+
+    private companion object {
+        /** Seconds. An emulator without help from the processor needs almost a minute. */
+        const val FINDING = 120
     }
 }

@@ -17,7 +17,7 @@ enum class Sticker(
     /** Written in saved pictures, so it never changes. */
     val id: Int,
     val label: String,
-    /** Has only a shape, and takes the chosen color. */
+    /** Has only a shape, and takes the chosen color. It becomes a part of the paint, and other stickers lie on top. */
     val isStamp: Boolean = false,
 ) {
     STAR(1, "Star", isStamp = true),

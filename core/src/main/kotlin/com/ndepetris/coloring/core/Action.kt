@@ -26,11 +26,17 @@ sealed class Action {
 
     class Fill(val version: Int, val x: Float, val y: Float, val color: Int, val pattern: Int) : Action()
 
-    /** A sticker or stamp in one of the tool's sizes, upright, with its middle at a spot of the page. */
+    /**
+     * A sticker in one of the tool's sizes, upright, with its middle at a spot of the page. It lies above the paint, like
+     * a [ShapedSticker]. Older pictures also have stamps like that.
+     */
     class Sticker(val version: Int, val sticker: Int, val x: Float, val y: Float, val size: Int, val color: Int) : Action()
 
     /** One that a child has given another width or turned. */
     class ShapedSticker(val version: Int, val sticker: Int, val place: StickerPlace, val color: Int) : Action()
+
+    /** A stamp that is a part of the paint, whatever its width and angle. */
+    class Stamp(val version: Int, val sticker: Int, val place: StickerPlace, val color: Int) : Action()
 
     /** Takes back the stroke, fill or sticker with this number. */
     class Undo(val target: Int) : Action()
@@ -66,11 +72,8 @@ sealed class Action {
                     out.put(6).put(action.version.toByte()).putInt(action.sticker).putFloat(action.x).putFloat(action.y)
                     out.put(action.size.toByte()).putInt(action.color)
                 }
-                is ShapedSticker -> {
-                    out.put(7).put(action.version.toByte()).putInt(action.sticker)
-                    action.place.run { out.putFloat(x).putFloat(y).putFloat(width).putFloat(angle) }
-                    out.putInt(action.color)
-                }
+                is ShapedSticker -> out.put(7).put(action.version.toByte()).putInt(action.sticker).put(action.place).putInt(action.color)
+                is Stamp -> out.put(8).put(action.version.toByte()).putInt(action.sticker).put(action.place).putInt(action.color)
                 is Undo -> out.put(3).putInt(action.target)
                 is Redo -> out.put(4).putInt(action.target)
                 is LinesOnTop -> out.put(5).put(if (action.on) 1 else 0)
@@ -105,7 +108,8 @@ sealed class Action {
                 4 -> Redo(getInt())
                 5 -> LinesOnTop(flag())
                 6 -> Sticker(get().toInt(), getInt(), place(), place(), get().toInt(), getInt())
-                7 -> ShapedSticker(get().toInt(), getInt(), StickerPlace(place(), place(), width(), angle()), getInt())
+                7 -> ShapedSticker(get().toInt(), getInt(), stickerPlace(), getInt())
+                8 -> Stamp(get().toInt(), getInt(), stickerPlace(), getInt())
                 else -> throw DamagedException("Unknown action $kind")
             }
             number to action
@@ -113,6 +117,9 @@ sealed class Action {
 
         private fun ByteBuffer.place(): Float =
             getFloat().also { if (!(abs(it) <= FARTHEST)) throw DamagedException("$it is no position") }
+
+        private fun ByteBuffer.put(place: StickerPlace) = putFloat(place.x).putFloat(place.y).putFloat(place.width).putFloat(place.angle)
+        private fun ByteBuffer.stickerPlace() = StickerPlace(place(), place(), width(), angle())
 
         private fun ByteBuffer.width(): Float =
             place().also { if (it <= 0) throw DamagedException("$it is no width") }
@@ -141,7 +148,7 @@ internal class Timeline(active: List<Int> = emptyList()) {
     /** Says whether the action is possible at this point. */
     fun add(number: Int, action: Action): Boolean {
         when (action) {
-            is Action.Stroke, is Action.Fill, is Action.Sticker, is Action.ShapedSticker -> {
+            is Action.Stroke, is Action.Fill, is Action.Sticker, is Action.ShapedSticker, is Action.Stamp -> {
                 active += number
                 undone.clear()
             }

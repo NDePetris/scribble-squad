@@ -44,10 +44,10 @@ class StickerTest {
 
     private fun IntArray.at(x: Int, y: Int) = this[y * SIZE + x]
 
+    /** Hearts that lie on top, as they did before stamps were paint. Their one color is easy to look for. */
     private fun stick(x: Float, y: Float) {
-        page.startStroke(x, y, 0)
-        page.finishStroke()
-        page.settle()
+        painting.holdSticker(page.sticker, page.color, page.size, x, y, isPaint = false)
+        painting.finishSticker()?.let { page.saver?.painted(it) }
     }
 
     private fun stroke(tool: Tool, color: Int, vararg points: Float, inside: Boolean = false, finish: Boolean = true) {
@@ -68,16 +68,18 @@ class StickerTest {
     @Test
     fun aStickerFollowsTheFingerAndCoversTheLines() {
         val blank = shot()
+        page.sticker = Sticker.BALLOON
         page.startStroke(100f, 100f, 0)
-        page.moveStroke(300f, 300f, 20)
+        page.moveStroke(300f, 280f, 20)
         val held = shot()
-        assertEquals("above the line", Color.RED, held.at(300, 300))
+        assertTrue("above the line", held.at(300, 280) !in listOf(Color.BLACK, Color.WHITE))
         assertEquals("it left the first spot", Color.WHITE, held.at(100, 100))
         assertFalse("no undo while it is held", painting.undo())
         page.cancelStroke()
         assertArrayEquals("a second finger takes it away", blank, shot())
         assertFalse(painting.canUndo)
 
+        page.sticker = Sticker.HEART
         stick(300f, 300f)
         val stuck = shot()
         assertEquals(Color.RED, stuck.at(300, 300))
@@ -257,6 +259,43 @@ class StickerTest {
             thread.shutdownNow()
             folder.deleteRecursively()
         }
+    }
+
+    /** A stamp goes under the printed lines and the stickers, and brushes, fill and eraser change it like any paint. */
+    @Test
+    fun stampsArePaint() {
+        fun stamp(x: Float, y: Float) = painting.run { holdSticker(Sticker.HEART, Color.RED, 1, x, y); finishSticker() }
+        page.sticker = Sticker.DONUT
+        stick(500f, 500f)
+        val sticker = stickerPixels()
+        painting.fill(50f, 50f, Color.GREEN, Pattern.SOLID)
+        page.sticker = Sticker.HEART
+        page.startStroke(300f, 300f, 0)
+        page.finishStroke()
+        val loose = shot()
+        page.settle()
+        for (now in listOf(loose, shot())) {
+            assertEquals("the line shows", Color.BLACK, now.at(300, 300))
+            assertEquals("above older paint", Color.RED, now.at(250, 300))
+            assertEquals("on both sides", Color.RED, now.at(340, 300))
+        }
+        stamp(500f, 500f)
+        assertEquals("stickers stay as they are", sticker, stickerPixels())
+        assertTrue(painting.undo())
+        val before = shot()
+
+        stroke(Tool.PATTERN, Color.BLUE, 200f, 300f, 280f, 300f)
+        assertEquals("a brush goes over it", Color.BLUE, shot().at(250, 300))
+        painting.undo()
+        stroke(Tool.ERASER, 0, 200f, 300f, 400f, 300f, inside = true)
+        assertEquals("the eraser takes it off", Color.WHITE, shot().at(250, 300))
+        assertEquals("but not in the other section", Color.RED, shot().at(340, 300))
+        painting.undo()
+        painting.fill(50f, 50f, Color.YELLOW, Pattern.SOLID)
+        assertEquals("a fill replaces it", Color.YELLOW, shot().at(250, 300))
+        assertEquals("only in its section", Color.RED, shot().at(340, 300))
+        assertTrue(painting.undo())
+        assertArrayEquals(before, shot())
     }
 
     @Test

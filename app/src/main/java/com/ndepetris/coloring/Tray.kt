@@ -48,6 +48,9 @@ class Tray(private val context: Context, private val page: ColoringView, private
 
     /** What was chosen among the stamps while stickers show, and the other way around. */
     private var otherSticker = Sticker.STAR
+
+    /** The pattern that Fill goes back to after a solid color. */
+    private var lastFill = Pattern.STRIPES
     private val isScratch = page.kind.reveal != null
 
     /** On scratch art, only the ones that show what lies under the black, and stickers. */
@@ -188,7 +191,7 @@ class Tray(private val context: Context, private val page: ColoringView, private
                 }
                 when { // This room stays, or the colors would move.
                     hasSizes -> shelf.addView(sizeOpener(), MATCH, dp(56))
-                    hasChoices -> shelf.addView(choiceOpener(), MATCH, dp(56))
+                    hasChoices -> shelf.addView(evenRow(listOf(solidButton(), fillPatternButton()), 2), MATCH, dp(56))
                     else -> shelf.addView(Space(context), MATCH, dp(56))
                 }
             }
@@ -196,7 +199,8 @@ class Tray(private val context: Context, private val page: ColoringView, private
                 val openers = LinearLayout(context) // Always as wide, or the colors would move.
                 openers.addView(colorOpener(), dp(60), MATCH)
                 if (hasSizes) openers.addView(sizeOpener(), if (hasChoices) dp(56) else MATCH, MATCH)
-                if (hasChoices) openers.addView(choiceOpener(), MATCH, MATCH)
+                if (hasSizes && hasChoices) openers.addView(choiceOpener(), MATCH, MATCH)
+                if (!hasSizes && hasChoices) openers.addView(evenRow(listOf(solidButton(), fillPatternButton()), 2), MATCH, MATCH)
                 shelf.addView(openers, dp(OPENERS_DP), MATCH)
             }
             isWide -> {
@@ -246,8 +250,26 @@ class Tray(private val context: Context, private val page: ColoringView, private
         val shows = { listOf(page.sticker, page.fillPattern, page.brushPattern, page.color) }
         val name = if (isSticker) "Choose a sticker" else "Choose a pattern"
         return opener(label, name, Grid.CHOICES, shows, LiveArt(dp(if (isSticker) 64 else 76), dp(64)) { canvas, room ->
-            if (isSticker) stickerArt(page.sticker).apply { bounds = room }.draw(canvas) else patternArt(chosenPattern).apply { bounds = room }.draw(canvas)
+            if (isSticker) stickerArt(page.sticker).apply { bounds = room }.draw(canvas) else patternArt { chosenPattern }.apply { bounds = room }.draw(canvas)
         })
+    }
+
+    /** Fill has two buttons side by side, so that a child sees both ways to fill and which one is on. */
+    private fun solidButton() = TrayButton(context, "Solid", { page.fillPattern == Pattern.SOLID }, art = patternArt { Pattern.SOLID }, look = ButtonLook.BOX, shows = { page.color }) {
+        page.fillPattern = Pattern.SOLID
+        close()
+    }.also { shelfItems += it }
+
+    /** The first tap goes back to the last pattern and shows the others. */
+    private fun fillPatternButton() = TrayButton(
+        context, "Pattern", { page.fillPattern != Pattern.SOLID }, art = patternArt { lastFill }, look = ButtonLook.OPENER, shows = { page.color to lastFill },
+    ) {
+        val wasOpen = open == Grid.CHOICES
+        page.fillPattern = lastFill
+        if (wasOpen) close() else open(Grid.CHOICES)
+    }.also {
+        it.contentDescription = "Choose a pattern"
+        shelfItems += it
     }
 
     private val chosenPattern get() = if (page.tool == Tool.FILL) page.fillPattern else page.brushPattern
@@ -327,7 +349,7 @@ class Tray(private val context: Context, private val page: ColoringView, private
     }
 
     private fun LinearLayout.addPatterns(): Int {
-        val patterns = Pattern.values().filter { page.tool == Tool.FILL || it != Pattern.SOLID }
+        val patterns = Pattern.values().toList() - Pattern.SOLID
         addGrid(patterns.map(::patternButton), if (isWide || widthDp < ONE_ROW_DP) 4 else 6, 86)
         return 390
     }
@@ -407,7 +429,8 @@ class Tray(private val context: Context, private val page: ColoringView, private
         items += it
     }
 
-    private fun patternArt(pattern: Pattern) = LiveArt(dp(76), dp(56)) { canvas, room ->
+    private fun patternArt(shown: () -> Pattern) = LiveArt(dp(76), dp(56)) { canvas, room ->
+        val pattern = shown()
         // Shrunk, so that the button shows the whole pattern.
         val shrink = Matrix().apply { setScale(room.width() / 220f, room.width() / 220f) }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -417,8 +440,13 @@ class Tray(private val context: Context, private val page: ColoringView, private
         canvas.drawRoundRect(RectF(room), dp(8).toFloat(), dp(8).toFloat(), paint)
     }
 
-    private fun patternButton(pattern: Pattern) = TrayButton(context, pattern.label, { pattern == chosenPattern }, art = patternArt(pattern), shows = { page.color }) {
-        if (page.tool == Tool.FILL) page.fillPattern = pattern else page.brushPattern = pattern
+    private fun patternButton(pattern: Pattern) = TrayButton(context, pattern.label, { pattern == chosenPattern }, art = patternArt { pattern }, shows = { page.color }) {
+        if (page.tool == Tool.FILL) {
+            page.fillPattern = pattern
+            lastFill = pattern
+        } else {
+            page.brushPattern = pattern
+        }
         close()
     }.also { gridItems += it }
 

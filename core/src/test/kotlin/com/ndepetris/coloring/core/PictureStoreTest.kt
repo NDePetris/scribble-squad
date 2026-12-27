@@ -868,9 +868,13 @@ class PictureStoreTest {
         val shaped = Action.ShapedSticker(1, 7, StickerPlace(1.5f, 2.5f, 333.25f, -92.5f), -6)
         val again = Action.read(Action.write(10, shaped)).second as Action.ShapedSticker
         assertEquals(listOf<Any>(1, 7, shaped.place, -6), listOf(again.version, again.sticker, again.place, again.color))
+        val stamp = Action.read(Action.write(11, Action.Stamp(1, 7, shaped.place, -6))).second as Action.Stamp
+        assertEquals(listOf<Any>(1, 7, shaped.place, -6), listOf(stamp.version, stamp.sticker, stamp.place, stamp.color))
+        assertEquals(listOf<Byte>(6, 7, 8), listOf(sticker, shaped, stamp).map { Action.write(1, it)[4] }, "never change these")
         val wrong = listOf(Float.NaN, Float.NEGATIVE_INFINITY, 1e30f).flatMap { listOf(StickerPlace(it, 0f, 100f), StickerPlace(0f, it, 100f), StickerPlace(0f, 0f, it), StickerPlace(0f, 0f, 100f, it)) } +
             listOf(StickerPlace(0f, 0f, 0f), StickerPlace(0f, 0f, -100f), StickerPlace(0f, 0f, 100f, 180.5f))
         for (place in wrong) assertFailsWith<DamagedException>("$place") { Action.read(Action.write(1, Action.ShapedSticker(1, 7, place, 0))) }
+        for (place in wrong) assertFailsWith<DamagedException>("$place") { Action.read(Action.write(1, Action.Stamp(1, 7, place, 0))) }
         assertTrue(Action.write(1, stroke(1, points = Action.MOST_POINTS)).size <= Action.MOST_BYTES)
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, 1e30f)) {
             assertFailsWith<DamagedException> { Action.read(Action.write(1, Action.Fill(1, bad, 0f, 0, 0))) }

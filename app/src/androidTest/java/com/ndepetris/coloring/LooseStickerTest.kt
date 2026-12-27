@@ -43,7 +43,7 @@ class LooseStickerTest {
         measure(exactly, exactly)
         layout(0, 0, SIZE, SIZE)
         tool = Tool.STICKER
-        sticker = Sticker.HEART
+        sticker = Sticker.CAT
         color = Color.RED
         size = 0
         saver = picture.saver
@@ -168,7 +168,7 @@ class LooseStickerTest {
             painting.loosePlace = place!!.copy(width = Tool.STICKER.widths[size], angle = 0f)
             page.settle()
             assertEquals(size, (log().last() as Action.Sticker).size)
-            assertArrayEquals(shot(Painting(sections).apply { holdSticker(Sticker.HEART, Color.RED, size, 200f, 200f); finishSticker() }), shot())
+            assertArrayEquals(shot(Painting(sections).apply { holdSticker(Sticker.CAT, Color.RED, size, 200f, 200f); finishSticker() }), shot())
             page.undo()
         }
     }
@@ -178,7 +178,7 @@ class LooseStickerTest {
         val choices = listOf<Pair<String, () -> Unit>>(
             "size" to { page.size = 2 },
             "color" to { page.color = Color.BLUE },
-            "sticker" to { page.sticker = Sticker.CAT },
+            "sticker" to { page.sticker = Sticker.BEE },
             "picking" to { page.isPicking = true },
             "tool" to { page.tool = Tool.MARKER },
         )
@@ -249,6 +249,7 @@ class LooseStickerTest {
     /** A small red heart inside a big red one can't be seen, so it isn't a step. */
     @Test
     fun undoOfAStickerThatChangedNothingLeavesTheOneBefore() {
+        page.sticker = Sticker.HEART
         page.size = 3
         tap(300f, 300f)
         page.size = 0
@@ -348,6 +349,9 @@ class LooseStickerTest {
         fun can(sticker: Int = 1, width: Float = 100f, version: Int = Tool.LOOK) = Painting.canRepeat(Action.ShapedSticker(version, sticker, StickerPlace(5f, 5f, width), 0))
         assertTrue(can())
         assertTrue(can(width = StickerPlace.SMALLEST) && can(width = StickerPlace.LARGEST))
+        fun canStamp(sticker: Sticker, width: Float = 100f) = Painting.canRepeat(Action.Stamp(Tool.LOOK, sticker.id, StickerPlace(5f, 5f, width), 0))
+        assertTrue(canStamp(Sticker.STAR))
+        assertFalse(canStamp(Sticker.CAT) || canStamp(Sticker.STAR, 95f) || canStamp(Sticker.STAR, 769f))
         assertFalse(can(sticker = 99) || can(width = 95f) || can(width = 769f) || can(version = Tool.LOOK + 1))
     }
 

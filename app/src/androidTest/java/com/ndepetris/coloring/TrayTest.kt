@@ -116,6 +116,27 @@ class TrayTest {
     }
 
     @Test
+    fun fillSwitchesBetweenSolidAndPatternInOneTap() {
+        val screen = openSheet()
+        fun pattern() = app.onScreen { screen.page.fillPattern }
+        fun isOn(name: String) = app.look(name).isSelected
+        app.tap("Fill")
+        bothWays {
+            assertTrue(isOn("Solid") && !isOn("Choose a pattern"))
+            app.tap("Choose a pattern")
+            assertTrue("a pattern is on at once", pattern() != Pattern.SOLID && isOn("Choose a pattern") && !isOn("Solid"))
+            app.tap("Hearts")
+            assertFalse(isThere("Zigzag"))
+            app.tap("Solid")
+            assertEquals(Pattern.SOLID, pattern())
+            app.tap("Choose a pattern")
+            assertEquals("the last one is back", Pattern.HEARTS, pattern())
+            app.tap("Solid")
+            assertFalse("its grid closes", isThere("Zigzag"))
+        }
+    }
+
+    @Test
     fun stampsTakeAColorAndStickersDoNot() {
         val screen = openSheet()
         app.onScreen { screen.page.sticker = Sticker.CAT }

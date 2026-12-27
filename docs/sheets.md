@@ -22,9 +22,13 @@ Only approved sheets get into a pack. Each sheet has a review code on the page. 
 2. Add `id=turtle` and `title=Sea Turtle` to each sheet's settings file, and for yourself `source=` and `rights=`. Those two stay on the computer.
 3. Run `./gradlew -q :packtool:run --args="build sheets"`. The packs go to `private-packs/packs`, which Git ignores, and the next build of the app has them.
 
-**Never remove or change what is finished.** Children's pictures need it. The tool never makes a finished page again, and stops if a sheet or pack behind one is gone. Changed art needs a new `id`. To take a pack away from children, add `retired=true` to its `pack.properties`.
+**Never remove or change what is finished.** Children's pictures need it. The tool never makes a finished page again, and stops if a sheet or pack behind one is gone. Changed art needs a new `id`. To take a pack away from children, add `retired=true` to its `pack.properties`. To show a finished sheet in another pack, add `shownIn=` and that pack's ID to the sheet's settings file. Leave the sheet itself in its old folder.
 
 Keep the `sheets` and `private-packs` folders safe, but not in this repo: a release needs both. Store them as zip files. Some shared folders add hidden data to PNG files, and then a finished page no longer matches the release list.
+
+## The Art Studio
+
+The eight sheets in `app/src/main/assets/packs/art-studio` have no lines, so the tool doesn't make them. They were made once and are finished: never change or remove them. `SPEC.md` says what is special about them. `packtool check` also locks how they paint, with a line that ends in `/painting` for each in the release list.
 
 ## Fix a sheet
 

@@ -37,20 +37,29 @@ class GalleryTest {
 
     /** Recorded with build 8: every tool, saved paint, an undo and redo, and four actions after the paint. */
     @Test
-    fun aPictureFromBuild8OpensExactly() {
+    fun aPictureFromBuild8OpensExactly() = assertOpensExactly("build-8", "3a46de64-0e4d-492c-bee2-8f1060119b1f", 11, linesOnTop = false, "6878c655")
+
+    /**
+     * Recorded with build 15: patterns, stickers over each other and partly erased, inside and outside of a section,
+     * some in the saved paint and some in the nine actions after it, and two undos and a redo.
+     */
+    @Test
+    fun aPictureFromBuild15OpensExactly() = assertOpensExactly("build-15", "4c1b6727-8afb-4273-ab90-6fefd810ef9b", 16, linesOnTop = true, "2d8fc76d")
+
+    private fun assertOpensExactly(build: String, id: String, actions: Int, linesOnTop: Boolean, look: String) {
         assertEquals(1517 to 2048, sea.width to sea.height)
         assertEquals("8ab8dde0ed944497bcf936eca1f4053e184190f6dbad9cc2931a78836bee47f7", sha256("lines.png"))
         assertEquals("b444e4345f14095f77f202691671062ed6c3f92dfb8a9f99ef2843f901adae8e", sha256("sections.bin"))
-        val saved = File(folder, "3a46de64-0e4d-492c-bee2-8f1060119b1f").apply { mkdirs() }
+        val saved = File(folder, id).apply { mkdirs() }
         for (name in listOf("actions-0.log", "paint-7.bin")) {
-            instrumentation.context.assets.open("build-8/$name").use { from -> File(saved, name).outputStream().use { from.copyTo(it) } }
+            instrumentation.context.assets.open("$build/$name").use { from -> File(saved, name).outputStream().use { from.copyTo(it) } }
         }
         val sections = sea.loadSections()
         val picture = onThread { store.openLatest(sea.sheet(sections)) }
         assertEquals("not a new picture", saved, picture.folder)
-        assertEquals(11, picture.saver.completed)
+        assertEquals(actions, picture.saver.completed)
         assertFalse(picture.saver.needsPaint)
-        assertFalse(picture.info.linesOnTop)
+        assertEquals(linesOnTop, picture.info.linesOnTop)
         val painting = Painting(sections).apply { open(picture) }
         val crc = CRC32()
         val pixels = ByteArray(PaintLayer.TILE_BYTES)
@@ -61,7 +70,7 @@ class GalleryTest {
             crc.update(pixels)
         }
         // Another Android version may round the brushes differently.
-        if (Build.VERSION.SDK_INT == 28) assertEquals("6878c655", "%08x".format(crc.value))
+        if (Build.VERSION.SDK_INT == 28) assertEquals(look, "%08x".format(crc.value))
     }
 
     private fun sha256(name: String): String = context.assets.open("packs/${sea.id}/$name").use { MessageDigest.getInstance("SHA-256").digest(it.readBytes()) }

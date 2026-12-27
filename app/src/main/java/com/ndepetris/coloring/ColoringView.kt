@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -20,7 +21,9 @@ import com.ndepetris.coloring.core.TouchRules
  */
 @SuppressLint("ViewConstructor") // Only made in code.
 class ColoringView(context: Context, private val lines: Bitmap, private val painting: Painting) : View(context), TouchRules.Actions {
-    var tool = Tool.PENCIL
+    /** Which buttons make sense depends on this. */
+    val kind get() = painting.kind
+    var tool = if (painting.kind.reveal != null) Tool.SCRATCH else Tool.PENCIL
         set(value) {
             field = value
             isPicking = false
@@ -101,6 +104,11 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
 
     private val pickedPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = INK and 0x48FFFFFF
+    }
+
     /** True when a stroke has changed since the last frame. */
     private var strokeChanged = false
 
@@ -118,10 +126,22 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         canvas.scale(position.scale, position.scale)
         canvas.clipRect(0, 0, lines.width, lines.height)
         painting.drawPage(canvas, lines, linesOnTop)
+        if (painting.isBlank) drawGuides(canvas)
         canvas.restore()
         picking?.let { (x, y, color) -> drawPicked(canvas, x, y, color) }
         speed.drew(System.nanoTime(), strokeChanged)
         strokeChanged = false
+    }
+
+    /** Shows where a mirror or kaleidoscope repeats, until something is on the page. Only the screen ever has these lines. */
+    private fun drawGuides(canvas: Canvas) {
+        val dp = resources.displayMetrics.density / position.scale
+        guide.strokeWidth = 2 * dp
+        guide.pathEffect = DashPathEffect(floatArrayOf(10 * dp, 8 * dp), 0f)
+        val x = lines.width / 2f
+        val y = lines.height / 2f
+        val reach = lines.width + lines.height
+        for (wedge in kind.symmetry.wedges) canvas.drawLine(x, y, x + wedge.from.first * reach, y + wedge.from.second * reach, guide)
     }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -172,7 +172,7 @@ class MainActivity : Activity() {
                 val sections = page.loadSections()
                 store.find(page.sheet(sections))?.let { picture ->
                     try {
-                        OpenPicture(page, lines, Painting(sections).apply { open(picture) }, picture.info, picture.saver, start)
+                        OpenPicture(page, lines, Painting(sections, kind = page.kind).apply { open(picture) }, picture.info, picture.saver, start)
                     } catch (e: Throwable) {
                         picture.saver.close()
                         throw e
@@ -266,7 +266,7 @@ class MainActivity : Activity() {
                     checkWanted()
                     val sections = page.loadSections()
                     check(page.sheet(sections) == artwork.info.sheet) { "The sheet has changed" }
-                    use(ShownPicture(page, artwork, Painting(sections, mostUndoBytes = 0), page.loadLines()))
+                    use(ShownPicture(page, artwork, Painting(sections, mostUndoBytes = 0, page.kind), page.loadLines()))
                 }
                 if (result.isFailure) artwork.close()
                 finish(result)

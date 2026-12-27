@@ -75,6 +75,7 @@ class BrushLookTest {
             PATTERN PAWS bd6c16f4
             PATTERN GLITTER 7b065237
             ERASER SOLID f6559e66
+            SCRATCH SOLID 94e56de8
             FILL SOLID c98f5763
             FILL RAINBOW e7c62f3f
             FILL STRIPES 2f42565d

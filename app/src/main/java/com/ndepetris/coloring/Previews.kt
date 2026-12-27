@@ -3,7 +3,6 @@ package com.ndepetris.coloring
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -30,7 +29,7 @@ class Previews(private val store: PictureStore, private val savingThread: Execut
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
 
-    fun show(view: ImageView, page: Page) = show(view, page.id) { page.loadPreview().also { ready.put(page.id, it) } }
+    fun show(view: ImageView, page: Page) = show(view, page.id) { page.loadCover().also { ready.put(page.id, it) } }
 
     fun show(view: ImageView, picture: PictureStore.Entry, page: Page) {
         val name = "${picture.id}/${picture.revision}"
@@ -76,8 +75,9 @@ class Previews(private val store: PictureStore, private val savingThread: Execut
         val sheet = page.loadPreview()
         val preview = Bitmap.createBitmap(sheet.width, sheet.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(preview)
-        canvas.drawColor(Color.WHITE)
-        if (!linesOnTop) canvas.drawBitmap(sheet, 0f, 0f, null)
+        canvas.drawColor(page.kind.paper)
+        val hasLines = !page.kind.isOpen
+        if (hasLines && !linesOnTop) canvas.drawBitmap(sheet, 0f, 0f, null)
         val pixels = ByteArray(PaintLayer.TILE_BYTES)
         val whole = Bitmap.createBitmap(PaintLayer.TILE, PaintLayer.TILE, Bitmap.Config.ARGB_8888)
         val half = Bitmap.createBitmap(PaintLayer.TILE / 2, PaintLayer.TILE / 2, Bitmap.Config.ARGB_8888)
@@ -95,7 +95,7 @@ class Previews(private val store: PictureStore, private val savingThread: Execut
         }
         val (paint, stickers) = tiles.partition { it.index < count }
         paint.forEach(::draw)
-        if (linesOnTop) canvas.drawBitmap(sheet, 0f, 0f, DARKEN)
+        if (hasLines && linesOnTop) canvas.drawBitmap(sheet, 0f, 0f, DARKEN)
         stickers.forEach(::draw)
         return preview
     }

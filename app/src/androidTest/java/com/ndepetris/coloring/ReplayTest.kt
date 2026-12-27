@@ -19,6 +19,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -110,6 +111,60 @@ class ReplayTest {
             replayer.play()
             assertTrue(ended.await(60, TimeUnit.SECONDS))
             return (System.nanoTime() - start) / 1e9
+        }
+    }
+
+    /** From the first touch to the gallery, the photo and the replay: each shows what the canvas showed. */
+    @Test
+    fun theArtStudioLooksTheSameEverywhere() {
+        for (page in loadPacks(context.assets).single { it.id == "art-studio" }.pages.filter { it.id.substringAfter('/') in listOf("kaleidoscope", "rainbow-scratch") }) {
+            val blank = page.loadSections()
+            val lines = page.loadLines()
+            val picture = onThread { store.startNew(page.sheet(blank)) }
+            val painting = Painting(blank, kind = page.kind)
+            fun save(action: Action?) = picture.saver.painted(action!!)
+            fun stroke(tool: Tool, vararg at: Float) {
+                painting.startStroke(Brush(tool, Color.BLUE, Pattern.GLITTER, 3, true), at[0], at[1], 0)
+                for (i in 2 until at.size step 2) painting.moveStroke(at[i], at[i + 1], i * 200L)
+                save(painting.finishStroke())
+            }
+            if (page.kind.reveal == null) {
+                stroke(Tool.BRUSH, 900f, 200f, 1200f, 500f)
+                stroke(Tool.PATTERN, 700f, 700f, 1200f, 300f)
+                save(painting.fill(30f, 30f, Color.YELLOW, Pattern.SOLID))
+            } else {
+                stroke(Tool.SCRATCH, 100f, 100f, 1400f, 1900f)
+            }
+            painting.holdSticker(Sticker.ROCKET, 0, 2, 1100f, 900f)
+            save(painting.finishSticker())
+            picture.saver.savePaint(painting.copyPaint())
+            stroke(Tool.ERASER, 1000f, 900f, 1200f, 860f)
+            val paint = painting.copyPaint()
+            picture.saver.close(paint)
+            onThread { }
+
+            fun drawn(width: Int, height: Int) = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                painting.drawPage(Canvas(it).apply { scale(height.toFloat() / page.height, height.toFloat() / page.height) }, lines, true)
+            }
+            fun shown() = ShownPicture(page, onThread { store.artwork(store.pictures().first())!! }, Painting(blank, mostUndoBytes = 0, page.kind), lines)
+            assertTrue("${page.id} photo", drawn(page.width, page.height).sameAs(shown().let { it.artwork.use { _ -> Photos.draw(it) } }))
+            val preview = Previews(store, thread).make(onThread { store.pictures().first() }, page)!!
+            assertEquals(page.width / 4 to page.height / 4, preview.width to preview.height)
+            val small = Bitmap.createScaledBitmap(drawn(page.width, page.height), preview.width, preview.height, true)
+            var different = 0
+            for (y in 0 until preview.height) for (x in 0 until preview.width) {
+                val a = preview.getPixel(x, y)
+                val b = small.getPixel(x, y)
+                if (maxOf(abs(Color.red(a) - Color.red(b)), abs(Color.green(a) - Color.green(b)), abs(Color.blue(a) - Color.blue(b))) > 60) different++
+            }
+            assertTrue("$different of the preview", different < preview.width * preview.height / 100)
+            val watcher = Watcher(shown())
+            watcher.play()
+            assertSame(paint, watcher.picture.painting)
+            assertTrue("the last frame", drawn(Replayer.FRAME_HEIGHT * page.width / page.height, Replayer.FRAME_HEIGHT).sameAs(watcher.last))
+            watcher.replayer.stop()
+            // And from the log alone.
+            assertSame(paint, Painting(blank, kind = page.kind).apply { open(onThread { store.openLatest(page.sheet(blank)) }) })
         }
     }
 

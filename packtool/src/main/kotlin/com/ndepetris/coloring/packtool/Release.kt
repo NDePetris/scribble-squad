@@ -1,7 +1,6 @@
 package com.ndepetris.coloring.packtool
 
 import com.ndepetris.coloring.core.SectionMap
-import com.ndepetris.coloring.core.SheetProcessor
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -11,9 +10,13 @@ import kotlin.math.roundToInt
 
 private const val PLACE = "assets/packs/"
 
+/** Not a file. Its digest in a manifest stands for how the app paints on that page, so that this can't change either. */
+private const val PAINTING = "painting"
+
 /**
  * Looks inside a finished app. Every page must be whole, every page of the [last] release must still be there without a
- * change, and every finished page in [packs] must have made it in. A manifest has the same lines as `sha256sum`.
+ * change, and every finished page in [packs] must have made it in. A manifest has the same lines as `sha256sum`, and one
+ * more for each page that isn't ordinary printed lines.
  */
 fun checkRelease(apk: File, last: File?, packs: File?, new: File?) {
     val problems = ArrayList<String>()
@@ -35,7 +38,9 @@ fun checkRelease(apk: File, last: File?, packs: File?, new: File?) {
             }
             for (page in pages) {
                 pageCount++
-                for (file in FinishedPage.FILES) {
+                if (page.shownIn != null && "${page.shownIn}/pack.json" !in packFiles) problems += "${page.id} is shown in ${page.shownIn}, which isn't in the app"
+                if (page.kind.isOpen) files["${page.id}/$PAINTING"] = sha256(page.kind.contract(page.width, page.height).toByteArray())
+                for (file in page.files) {
                     val name = "${page.id}/$file"
                     val bytes = read(name)
                     if (bytes == null) {
@@ -55,6 +60,9 @@ fun checkRelease(apk: File, last: File?, packs: File?, new: File?) {
     for ((file, digest) in before) {
         if (file !in files) problems += "$file was in the last release and is gone" else if (files[file] != digest) problems += "$file has changed since the last release"
     }
+    for (file in files.keys) {
+        if (file.endsWith("/$PAINTING") && file !in before && "${file.removeSuffix(PAINTING)}${FinishedPage.LINES}" in before) problems += "$file is new, but the page isn't. Old pictures would look different"
+    }
     if (packs != null) {
         val made = packs.walkTopDown().filter { it.isFile && it.name in FinishedPage.FILES }.toList()
         if (made.isEmpty()) problems += "There are no finished pages in $packs"
@@ -65,7 +73,7 @@ fun checkRelease(apk: File, last: File?, packs: File?, new: File?) {
     }
     if (problems.isNotEmpty()) throw Problem("Don't release this:\n" + problems.joinToString("\n") { "- $it" })
     new?.writeText(files.entries.joinToString("\n", postfix = "\n") { "${it.value}  ${it.key}" })
-    println("$apk is complete: $pageCount pages, ${before.size / FinishedPage.FILES.size} of them from the last release and unchanged")
+    println("$apk is complete: $pageCount pages, ${before.keys.count { it.endsWith("/${FinishedPage.LINES}") }} of them from the last release and unchanged")
 }
 
 /** What is wrong with one file of a page, or null. The app would refuse the page, or color the wrong places. */
@@ -86,12 +94,14 @@ private fun problemWith(page: PackedPage, file: String, bytes: ByteArray): Strin
     } catch (_: IOException) {
         null
     } ?: return "it isn't a whole picture"
-    val scale = if (file == FinishedPage.LINES) 1.0 else SheetProcessor.LONG_EDGE / 4.0 / maxOf(page.width, page.height)
+    val scale = if (file == FinishedPage.LINES) 1.0 else 0.25 // Previews put the paint on it, a quarter of its size.
     val width = (page.width * scale).roundToInt()
     val height = (page.height * scale).roundToInt()
+    if (file == PackedPage.COVER) return if (image.width != width || image.height != height) "it is ${image.width} x ${image.height} instead of $width x $height" else null
     return when {
         image.width != width || image.height != height -> "it is ${image.width} x ${image.height} instead of $width x $height"
         image.raster.numBands != 1 || image.colorModel.pixelSize != 8 -> "it isn't an 8-bit gray picture"
+        page.kind.isOpen && file == FinishedPage.LINES && image.raster.getSamples(0, 0, width, height, 0, null as IntArray?).any { it != 0 } -> "blank paper can't have lines"
         else -> null
     }
 }

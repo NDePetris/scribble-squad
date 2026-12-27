@@ -41,10 +41,16 @@ enum class Tool(
 
     /** Puts one [Sticker] down, this wide. */
     STICKER(7, "Stickers", listOf(160f, 256f, 384f, 512f), spacing = 0f),
+
+    /** Takes the black off scratch art. What shows is painted then, in the colors that belong to that spot of the page. */
+    SCRATCH(8, "Scratch", listOf(8f, 18f, 40f, 80f), spacing = 0.15f),
     ;
 
     /** Whether it paints wherever the finger goes. */
     val isBrush get() = this != FILL && this != STICKER
+
+    /** Whether marks that lie on each other make a stroke darker. */
+    val buildsUp get() = this == PENCIL || this == BRUSH
 
     /** How far apart the points of a stroke are. */
     fun spacing(width: Float) = width * spacing
@@ -54,7 +60,7 @@ enum class Tool(
 
     /** For the marks of one stroke. */
     fun paint(color: Int, pattern: Pattern, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        this.color = if (this@Tool == ERASER) Color.BLACK else color
+        this.color = if (this@Tool == ERASER || this@Tool == SCRATCH) Color.BLACK else color
         strokeWidth = width
         strokeCap = Paint.Cap.ROUND
         when (this@Tool) {
@@ -74,8 +80,8 @@ enum class Tool(
         if (this@Tool == ERASER) xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
     }
 
-    /** Draws one step of a stroke, from one point to the next. */
-    fun mark(canvas: Canvas, fromX: Float, fromY: Float, toX: Float, toY: Float, width: Float, paint: Paint) = when (this) {
+    /** Draws one step of a stroke, from one point to the next. The stroke lends it a [spot], so that drawing creates no garbage. */
+    fun mark(canvas: Canvas, fromX: Float, fromY: Float, toX: Float, toY: Float, width: Float, paint: Paint, spot: RectF) = when (this) {
         PENCIL -> canvas.drawCircle(toX, toY, width / 2, paint)
         BRUSH -> {
             spot.set(toX - width / 2, toY - width / 2, toX + width / 2, toY + width / 2)
@@ -92,9 +98,6 @@ enum class Tool(
         const val LOOK = 1
 
         fun of(id: Int) = values().find { it.id == id }
-
-        /** Reused, so that drawing creates no garbage. */
-        private val spot = RectF()
 
         /** Opaque in the middle, fading to nothing at the edge. */
         private val softDot: Bitmap by lazy {

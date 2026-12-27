@@ -1,11 +1,19 @@
 package com.ndepetris.coloring.packtool
 
+import com.ndepetris.coloring.core.SheetKind
 import com.ndepetris.coloring.core.SheetProcessor
 
 val ID = Regex("[a-z0-9]+(-[a-z0-9]+)*")
 
 /** What `pack.json` says about one page. */
-class PackedPage(val id: String, val width: Int, val height: Int, val sections: Int)
+class PackedPage(val id: String, val width: Int, val height: Int, val sections: Int, val kind: SheetKind, val shownIn: String?) {
+    /** The files it has to have. */
+    val files get() = if (kind.isOpen) FinishedPage.FILES + COVER else FinishedPage.FILES
+
+    companion object {
+        const val COVER = "cover.png"
+    }
+}
 
 /** Reads the whole `pack.json` of the pack in the folder [name]. Throws a [Problem] if the app couldn't rely on it. */
 fun readPack(name: String, text: String): List<PackedPage> {
@@ -31,7 +39,10 @@ fun readPack(name: String, text: String): List<PackedPage> {
         val pageId = page.text("id", "Page ${i + 1}")
         if (pageId.substringBefore('/') != id || !ID.matches(pageId.substringAfter('/'))) refuse("\"$pageId\" can't be a page of this pack")
         page.text("title", pageId)
-        PackedPage(pageId, page.number("width", pageId, sizes), page.number("height", pageId, sizes), page.number("sections", pageId, 1..0xFFFF))
+        val kind = if ("kind" in page) SheetKind.of(page.text("kind", pageId)) ?: refuse("$pageId has an unknown \"kind\"") else SheetKind.LINES
+        val shownIn = if ("shownIn" in page) page.text("shownIn", pageId) else null
+        if (shownIn == id) refuse("$pageId is already in this pack, so it needs no \"shownIn\"")
+        PackedPage(pageId, page.number("width", pageId, sizes), page.number("height", pageId, sizes), page.number("sections", pageId, if (kind.isOpen) 1..1 else 1..0xFFFF), kind, shownIn)
     }.also { all -> all.groupBy { it.id }.values.find { it.size > 1 }?.let { refuse("${it[0].id} is there twice") } }
 }
 

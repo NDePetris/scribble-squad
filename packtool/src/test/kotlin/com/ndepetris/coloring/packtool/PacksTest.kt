@@ -3,6 +3,7 @@ package com.ndepetris.coloring.packtool
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -107,6 +108,31 @@ class PacksTest {
         assertContains(assertFailsWith<Problem> { build() }.message!!, "[zoo]")
     }
 
+    @Test
+    fun `a sheet can move to another pack and keeps its ID and files`() {
+        approve(sheets, listOf(code("cat"), code("dog")))
+        build()
+        makeApk()
+        checkRelease(apk, null, packs, manifest)
+        val before = bytes() - "zoo/pack.json"
+        File(sheets, "cat.png.properties").appendText("shownIn=farm\n")
+        build()
+        assertContains(packJson(), Regex("\"id\": \"zoo/cat\".*\"shownIn\": \"farm\""))
+        assertEquals(before, bytes() - "zoo/pack.json")
+        makeApk()
+        assertContains(assertFailsWith<Problem> { checkRelease(apk, manifest, packs, null) }.message!!, "zoo/cat is shown in farm, which isn't in the app")
+
+        val farm = File(sheets.parentFile, "farm").apply { mkdirs() }
+        File(farm, "pack.properties").writeText("id=farm\ntitle=Farm\n")
+        File(sheets, "dog.png").copyTo(File(farm, "dog.png"))
+        File(sheets, "dog.png.properties").copyTo(File(farm, "dog.png.properties"))
+        build()
+        makeApk()
+        checkRelease(apk, manifest, packs, null)
+        File(sheets, "cat.png.properties").appendText("shownIn=zoo\n")
+        assertContains(assertFailsWith<Problem> { build() }.message!!, "needs no \"shownIn\"")
+    }
+
     private fun makeApk(change: (String, ByteArray) -> ByteArray? = { _, bytes -> bytes }) = ZipOutputStream(apk.outputStream()).use { zip ->
         for (file in packs.walk().filter { it.isFile }) {
             val name = file.relativeTo(packs).invariantSeparatorsPath
@@ -172,5 +198,41 @@ class PacksTest {
         refuses("zoo/dog/lines.png doesn't fit the page: it isn't a whole picture") { name, bytes -> if (name == "zoo/dog/lines.png") bytes.copyOf(40) else bytes }
         refuses("The app has no pages") { name, bytes -> bytes.takeIf { !name.startsWith("zoo") } }
         assertContains(assertFailsWith<Problem> { checkRelease(apk, null, File(folder, "nothing"), null) }.message!!, "There are no finished pages")
+    }
+
+    /** The art pack is in the repo, so this is the one that children get. */
+    @Test
+    fun `how a sheet paints is locked with the first release that has it`() {
+        File("../app/src/main/assets/packs/art-studio").copyRecursively(File(packs, "art-studio"))
+        makeApk()
+        checkRelease(apk, null, packs, manifest)
+        val lines = manifest.readLines()
+        assertEquals(8 * 5, lines.size)
+        assertEquals(8, lines.count { it.endsWith("/painting") })
+        checkRelease(apk, manifest, packs, null)
+
+        fun refuses(why: String, last: List<String> = lines, change: (String, ByteArray) -> ByteArray? = { _, bytes -> bytes }) {
+            makeApk(change)
+            manifest.writeText(last.joinToString("\n"))
+            assertContains(assertFailsWith<Problem> { checkRelease(apk, manifest, null, null) }.message!!, why)
+        }
+        fun json(why: String, from: String, to: String) = refuses(why) { name, bytes ->
+            if (name == "art-studio/pack.json") bytes.decodeToString().also { assertContains(it, from) }.replaceFirst(from, to).toByteArray() else bytes
+        }
+        json("art-studio/mirror/painting has changed", "\"kind\": \"mirror\"", "\"kind\": \"blank\"")
+        json("art-studio/sunset-scratch/painting has changed", "scratch-sunset", "scratch-rainbow")
+        json("art-studio/mirror/painting was in the last release and is gone", ", \"kind\": \"mirror\"", "")
+        json("unknown \"kind\"", "\"kind\": \"mirror\"", "\"kind\": \"mirrors\"")
+        json("needs a \"sections\" from 1 to 1", "\"sections\": 1", "\"sections\": 2")
+        // The app itself paints differently, while all files are the same.
+        refuses("art-studio/kaleidoscope/painting has changed", lines.map { if (it.endsWith("kaleidoscope/painting")) sha256(byteArrayOf(4)) + "  art-studio/kaleidoscope/painting" else it })
+        refuses("art-studio/mirror/painting is new, but the page isn't", lines.filterNot { it.endsWith("mirror/painting") })
+        refuses("art-studio/mirror has no cover.png", lines) { name, bytes -> bytes.takeIf { name != "art-studio/mirror/cover.png" } }
+        refuses("blank paper can't have lines") { name, bytes ->
+            if (name == "art-studio/mirror/lines.png") File(packs, "art-studio/mirror/lines.png").let { file ->
+                val image = ImageIO.read(file).apply { raster.setSample(70, 80, 0, 200) }
+                ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+            } else bytes
+        }
     }
 }

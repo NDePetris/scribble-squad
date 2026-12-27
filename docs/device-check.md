@@ -45,7 +45,9 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 8. Color a few sheets, then look through My Pictures. Do the small pictures appear quickly, and does scrolling stay smooth?
 9. Play the picture from step 3. At the end, numbers appear at the top. Take a photo, tap **Play Again** until it says "Play 5", and take another photo. **The finished picture must be on screen within 32 seconds, and 2 of 3 frame bitmaps must be free. From play 1 to play 5, app memory should grow by less than 20 MB.** Then play a picture with only a few taps.
 10. Take a sheet and fill its background with glitter. Scribble over the whole page with the largest pencil, and then cover all of it with XL stickers. Tap **Restart**. For two minutes, draw long strokes with every brush, erase across the stickers with stay inside on and off, and fill the background twice. Lift your finger, wait two seconds and tap **Memory**. Take a photo. **At least 95.0% of frames must be under 33 ms, and no fill may be slow or unreported.** Leave the picture and open it again: every sticker must be there. **Do this on the June 2022 tablet before release 1.2 goes to the children.**
-11. Tap **Photo** on a picture, allow access if asked, and look for it in the child's Photos.
+11. On Home, tap **Kaleidoscope**. Choose the soft brush in XL and tap **Restart**. Draw fast circles over the whole page for a minute without lifting your finger, then as long with the pencil and the pattern brush in XL, also through the middle. Draw a few closed shapes with the marker, and fill ten of them and the background. Put down ten XL stickers so that they overlap each other and their copies. Erase across them and the paint in long strokes, also through the middle. Lift your finger, wait two seconds, tap **Memory** and take a photo. **At least 95.0% of frames must be under 33 ms, and no fill may be slow or unreported.** Then tap **Undo** until it stops and count: about 30 steps should come back. Color a little more, leave the picture and open it again: it must look the same, and open in under 2 seconds.
+12. Do the same for a minute on **Draw**. Before the fills, cover it with big pencil and soft-brush scribbles that cross many times. Fill the background, some small gaps and one winding shape, and then each of them again in two other colors. Little of the old color may be left at the edges. Then draw a face on **Scratch**, leave it, and check that the small picture, the replay and the photo look like it. **Do steps 11 and 12 on the June 2022 tablet before release 1.3 goes to the children.** Once it is there, the number of copies can't change anymore.
+13. Tap **Photo** on a picture, allow access if asked, and look for it in the child's Photos.
 
 | | June 2022 tablet | July 2023 tablet |
 | --- | --- | --- |
@@ -57,6 +59,12 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 | Page covered with stickers: frames under 33 ms, slowest, unreported | | |
 | Page covered with stickers, fills: made, measured, slow, unreported, slowest | | |
 | Page covered with stickers, memory: app, native, graphics, page, undo | | |
+| Kaleidoscope: frames under 33 ms, slowest, unreported | | |
+| Kaleidoscope, fills: made, measured, slow, unreported, slowest | | |
+| Kaleidoscope: undo steps, and memory for app, native, graphics, page, undo | | |
+| Kaleidoscope: slowest saving, time to open it again, and does it look the same? | | |
+| Draw: frames under 33 ms, and fills made, slow, unreported, slowest | | |
+| Scratch art: do the small picture, replay and photo look the same? | | |
 | Saving after 10 minutes: safe actions, slowest, paint copy | | |
 | Time to open the picture again. The target is under 2,000 ms | | |
 | Do My Pictures appear quickly and scroll smoothly? | | |
@@ -92,6 +100,8 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 | If this fails | Then |
 | --- | --- |
 | Drawing or the Amazon install | Stop and rethink before step 1 |
+| Kaleidoscope drawing or undo | Release 1.3 waits. It gets four copies instead of six |
+| Fill in the Art Studio | Release 1.3 goes ahead without the Fill tool on those sheets |
 | Save photo or Photo | If a second try and the Amazon Kids settings don't help, turn off **Photo button** in the parent area of that tablet. Version 1 can go ahead without it |
 | Camera or file picker | Version 1 is unaffected. Release 1.1 can't use it in the child's profile. Packs still work |
 | Download | V1 is unaffected, because packs ship inside the app |

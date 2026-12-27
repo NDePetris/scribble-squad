@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "art-studio",
+  "title": "Art Studio",
+  "pages": [
+    { "id": "art-studio/blank-tall", "title": "Drawing", "width": 1536, "height": 2048, "sections": 1, "kind": "blank" },
+    { "id": "art-studio/blank-wide", "title": "Drawing", "width": 2048, "height": 1536, "sections": 1, "kind": "blank" },
+    { "id": "art-studio/mirror", "title": "Magic Mirror", "width": 2048, "height": 1536, "sections": 1, "kind": "mirror" },
+    { "id": "art-studio/kaleidoscope", "title": "Kaleidoscope", "width": 1536, "height": 1536, "sections": 1, "kind": "kaleidoscope" },
+    { "id": "art-studio/rainbow-scratch", "title": "Rainbow Scratch", "width": 1536, "height": 2048, "sections": 1, "kind": "scratch-rainbow" },
+    { "id": "art-studio/sunset-scratch", "title": "Sunset Scratch", "width": 2048, "height": 1536, "sections": 1, "kind": "scratch-sunset" },
+    { "id": "art-studio/rainbow-scratch-wide", "title": "Rainbow Scratch", "width": 2048, "height": 1536, "sections": 1, "kind": "scratch-rainbow" },
+    { "id": "art-studio/sunset-scratch-tall", "title": "Sunset Scratch", "width": 1536, "height": 2048, "sections": 1, "kind": "scratch-sunset" }
+  ]
+}

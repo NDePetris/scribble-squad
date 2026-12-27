@@ -48,6 +48,7 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 11. On Home, tap **Kaleidoscope**. Choose the soft brush in XL and tap **Restart**. Draw fast circles over the whole page for a minute without lifting your finger, then as long with the pencil and the pattern brush in XL, also through the middle. Draw a few closed shapes with the marker, and fill ten of them and the background. Put down ten XL stickers so that they overlap each other and their copies. Erase across them and the paint in long strokes, also through the middle. Lift your finger, wait two seconds, tap **Memory** and take a photo. **At least 95.0% of frames must be under 33 ms, and no fill may be slow or unreported.** Then tap **Undo** until it stops and count: about 30 steps should come back. Color a little more, leave the picture and open it again: it must look the same, and open in under 2 seconds.
 12. Do the same for a minute on **Draw**. Before the fills, cover it with big pencil and soft-brush scribbles that cross many times. Fill the background, some small gaps and one winding shape, and then each of them again in two other colors. Little of the old color may be left at the edges. Then draw a face on **Scratch**, leave it, and check that the small picture, the replay and the photo look like it. **Do steps 11 and 12 on the June 2022 tablet before release 1.3 goes to the children.** Once it is there, the number of copies can't change anymore.
 13. Tap **Photo** on a picture, allow access if asked, and look for it in the child's Photos.
+14. Look at the controls around the page, with the tablet upright and sideways. Everything must fit and be readable. Open the colors, the stickers and the sizes: Back must close each of them without leaving the page. Tap **Hide** and bring the tools back. Then hold the tablet sideways and start **Draw** and **Mirror**: the paper should reach from the top to the bottom.
 
 | | June 2022 tablet | July 2023 tablet |
 | --- | --- | --- |
@@ -72,6 +73,8 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 | Long replay, play 5: the same | | |
 | Short replay: seconds until the finished picture | | |
 | Is the replay smooth, and does its end look like the picture? | | |
+| Do the controls fit and are they readable, upright and sideways? Does Back close an open grid? | | |
+| Sideways: does the paper on Draw and Mirror reach from top to bottom? | | |
 | Photo: the message, and is it in the child's Photos | | |
 | Does the line keep up with the finger? | | |
 | Does two-finger zoom work, without leaving marks? | | |

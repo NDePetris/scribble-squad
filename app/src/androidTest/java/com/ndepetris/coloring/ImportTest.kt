@@ -317,7 +317,9 @@ class ImportTest {
         val screen = review()
         // Storage is busy, so the first sheet is still being saved when the parent leaves and chooses another file.
         val goOn = CountDownLatch(1)
-        val busy = MainActivity.savingThread.submit { goOn.await() }
+        val isBusy = CountDownLatch(1)
+        val busy = MainActivity.savingThread.submit { isBusy.countDown(); goOn.await() }
+        isBusy.await()
         val waitingWork = MainActivity.savingThread.queue.size
         try {
             app.onScreen { screen.finish("First") }

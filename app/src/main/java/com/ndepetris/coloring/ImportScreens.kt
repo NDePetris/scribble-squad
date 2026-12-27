@@ -103,7 +103,7 @@ class FrameScreen private constructor(main: MainActivity, private var file: Uri?
     private val frame = CropView(main)
     private val note = main.words("", 16f, heavy = false).apply { gravity = Gravity.CENTER }
     private val pageNote = main.words("", 16f).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(0, WRAP, 1.4f) }
-    private val pages = main.row(main.smallButton("Page Before", PAPER) { go(page - 1) }, pageNote, main.smallButton("Next Page", PAPER) { go(page + 1) })
+    private val pages = main.row(main.smallButton("Page Before", Color.WHITE) { go(page - 1) }, pageNote, main.smallButton("Next Page", Color.WHITE) { go(page + 1) })
     private val turnButton = main.smallButton("Turn", Color.WHITE) { turnPicture() }
 
     /** Only while this screen is in front, because the next one needs the memory. */

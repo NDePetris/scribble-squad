@@ -182,7 +182,7 @@ class HomeScreen(main: MainActivity) : Screen(main) {
             contentDescription = pack.title
             addView(fan)
             addView(main.words(pack.title, 19f).apply { setPadding(dp(18), 0, dp(18), 0) })
-            addView(main.words("${pack.pages.size} sheets", 15f, heavy = false).apply { setPadding(dp(18), 0, dp(18), dp(if (isSmall) 8 else 14)) })
+            addView(main.words(if (pack.pages.size == 1) "1 sheet" else "${pack.pages.size} sheets", 15f, heavy = false).apply { setPadding(dp(18), 0, dp(18), dp(if (isSmall) 8 else 14)) })
         }.sized(WRAP)
     }
 

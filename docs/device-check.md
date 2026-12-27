@@ -53,6 +53,7 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 13. Tap **Photo** on a picture, allow access if asked, and look for it in the child's Photos.
 14. Look at the controls around the page, with the tablet upright and sideways. Everything must fit and be readable. Open the colors, the stickers and the sizes: Back must close each of them without leaving the page. Tap **Hide** and bring the tools back. Then hold the tablet sideways and start **Draw** and **Mirror**: the paper should reach from the top to the bottom.
 15. Put down a sticker, drag it, and pull the round handle beside its corner to resize and turn it. Do this with the smallest and the largest size, and near the edges. Then start **Kaleidoscope**, make a sticker as large as it gets, tap **Restart**, and move, resize and turn it for a minute. Lift your finger, wait two seconds and take a photo. **At least 95.0% of frames must be under 33 ms.** Let a child try it without help: does the child find out how to move the sticker, and how to use the handle?
+16. In the parent area, tap **Add a File** and choose a coloring page, once a picture and once a PDF. Frame it, check its parts, name it and add it. It must be in **My Sheets** on Home. Color it, go Home, and open it again. If the child's profile doesn't show the files, write down what it does show.
 
 | | June 2022 tablet | July 2023 tablet |
 | --- | --- | --- |

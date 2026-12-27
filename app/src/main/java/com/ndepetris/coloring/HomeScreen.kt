@@ -13,7 +13,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.ndepetris.coloring.core.PictureStore
-import com.ndepetris.coloring.core.SheetKind
 
 /** The picture worked on last, then the Art Studio and the packs, then other recent pictures. */
 class HomeScreen(main: MainActivity) : Screen(main) {
@@ -91,7 +90,7 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         val page = main.pages.getValue(latest.info.sheet.id)
         val open = { main.open(page) { open(latest, it) } }
         val preview = PreviewView(main).also { main.previews.show(it, latest, page) }
-        val width = content.resources.displayMetrics.run { minOf((widthPixels * 0.45).toInt(), (heightPixels * 0.44).toInt()) }
+        val width = content.resources.displayMetrics.run { minOf((widthPixels * 0.4).toInt(), (heightPixels * 0.44).toInt()) }
         val words = LinearLayout(main).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -133,9 +132,12 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         orientation = if (isLow) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(dp(6), dp(6), dp(6), dp(6))
-        pressable(Color.WHITE, 18) { if (art.kinds.size > 1) main.show(ColorsScreen(main, art, pages)) else pages.fitting(art.kinds[0], isWide)?.let(main::startNew) }
+        pressable(Color.WHITE, 18) {
+            val last = pictures.map { main.pages.getValue(it.info.sheet.id).kind }.find { it in art.kinds }
+            art.next(pages, isWide, last)?.let(main::startNew)
+        }
         contentDescription = art.title
-        addView(ArtView(main, art.picture, if (isWide) 112 else 160), if (isLow) LinearLayout.LayoutParams(dp(72), WRAP) else LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(ArtView(main, art.picture, if (isWide) 88 else 160), if (isLow) LinearLayout.LayoutParams(dp(60), WRAP) else LinearLayout.LayoutParams(MATCH, WRAP))
         val label = main.words(art.title, if (isLow) 15f else 16f).apply { gravity = Gravity.CENTER; maxLines = 1 }
         addView(label, if (isLow) LinearLayout.LayoutParams(0, WRAP, 1f) else LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
         layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
@@ -147,9 +149,11 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         return main.card(preview, page.title, null) { main.open(page) { open(picture, it) } }.sized(132)
     }
 
-    /** Three of its sheets, overlapping like loose paper. */
+    /** Three of its sheets, overlapping like loose paper. They are smaller where the names would end up below the screen. */
     private fun packCard(pack: Pack): View {
         val fan = FrameLayout(main)
+        val isSmall = isWide || pictures.isNotEmpty()
+        val gap = content.dp(if (isSmall) 10 else 14)
         for ((i, page) in pack.pages.take(3).withIndex().reversed()) {
             val sheet = FrameLayout(main).apply {
                 background = rounded(Color.WHITE, dp(12))
@@ -158,7 +162,7 @@ class HomeScreen(main: MainActivity) : Screen(main) {
                 addView(PreviewView(main).also { main.previews.show(it, page) })
                 rotation = listOf(-4f, 3f, 9f)[i]
             }
-            fan.addView(sheet, FrameLayout.LayoutParams(content.dp(110), WRAP).apply { setMargins(content.dp(14 + 62 * i), content.dp(14), content.dp(14), content.dp(14)) })
+            fan.addView(sheet, FrameLayout.LayoutParams(content.dp(if (isSmall) 82 else 110), WRAP).apply { setMargins(gap + content.dp(if (isSmall) 48 else 62) * i, gap, gap, gap) })
         }
         return LinearLayout(main).apply {
             orientation = LinearLayout.VERTICAL
@@ -167,7 +171,7 @@ class HomeScreen(main: MainActivity) : Screen(main) {
             contentDescription = pack.title
             addView(fan)
             addView(main.words(pack.title, 19f).apply { setPadding(dp(18), 0, dp(18), 0) })
-            addView(main.words("${pack.pages.size} sheets", 15f, heavy = false).apply { setPadding(dp(18), 0, dp(18), dp(14)) })
+            addView(main.words("${pack.pages.size} sheets", 15f, heavy = false).apply { setPadding(dp(18), 0, dp(18), dp(if (isSmall) 8 else 14)) })
         }.sized(WRAP)
     }
 
@@ -191,32 +195,5 @@ class HomeScreen(main: MainActivity) : Screen(main) {
 
         /** Narrower than this, the pictures of the Art Studio would get small and "Kaleidoscope" wouldn't fit. */
         const val FOUR_ACROSS_DP = 540
-    }
-}
-
-/** The colors that wait under the black of scratch art. Each picture starts a new one. */
-class ColorsScreen(main: MainActivity, art: Art, pages: List<Page>) : Screen(main) {
-    private val cards = main.row(
-        *art.kinds.mapNotNull { kind ->
-            val (name, picture) = if (kind == SheetKind.SUNSET_SCRATCH) "Sunset" to R.drawable.art_scratch_sunset else "Rainbow" to R.drawable.art_scratch
-            if (pages.none { it.kind == kind }) return@mapNotNull null
-            LinearLayout(main).apply {
-                orientation = LinearLayout.VERTICAL
-                elevation = dp(2).toFloat()
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                pressable(Color.WHITE, 24) { pages.fitting(kind, main.isWide)?.let(main::startNew) }
-                contentDescription = name
-                addView(ArtView(main, picture, 320), MATCH, WRAP)
-                addView(main.words(name, 22f).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }, MATCH, WRAP)
-                layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f).apply { setMargins(dp(10), dp(10), dp(10), dp(10)) }
-            }
-        }.toTypedArray(),
-    )
-
-    override val view = LinearLayout(main).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(main.topBar("Pick your colors", main::back), MATCH, WRAP)
-        val middle = FrameLayout(main).apply { addView(cards, FrameLayout.LayoutParams(minOf(dp(620), resources.displayMetrics.run { minOf(widthPixels, heightPixels) } - dp(24)), WRAP, Gravity.CENTER)) }
-        addView(middle, LinearLayout.LayoutParams(MATCH, 0, 1f))
     }
 }

@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.widget.TextView
 import com.ndepetris.coloring.core.SheetKind
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,6 +86,10 @@ class ScreensTest {
         assertEquals("an untouched page isn't kept", 1, pictures().size)
 
         app.waitFor("the drawing as the last picture") { app.find("Keep going with Drawing") }
+        val names = Art.values().map { it.title }
+        val labels = app.onScreen { app.all<TextView>().filter { it.isShown && it.text.toString() in names }.toList() }
+        assertEquals(names, labels.map { it.text.toString() })
+        assertTrue("a name is cut off", app.onScreen { labels.all { it.layout.lineCount == 1 } })
         val scratches = List(3) {
             val sheet = make("Scratch")
             app.waitFor("it as the last picture") { app.find("Keep going with ${sheet.title}") }

@@ -40,8 +40,8 @@ class SheetKindPaintTest {
     private fun Painting.ring(x: Float, y: Float, radius: Float, share: Float = 1f): Action? =
         draw(Tool.MARKER, *Array(41) { x + radius * cos(it * share * 2 * PI / 40).toFloat() to y + radius * sin(it * share * 2 * PI / 40).toFloat() }, color = Color.BLACK, size = 0)
 
-    private fun Painting.stick(sticker: Sticker, x: Float, y: Float, size: Int = 1): Action? {
-        holdSticker(sticker, Color.RED, size, x, y)
+    private fun Painting.stick(sticker: Sticker, x: Float, y: Float, size: Int = 1, isPaint: Boolean = sticker.isStamp): Action? {
+        holdSticker(sticker, Color.RED, size, x, y, isPaint)
         return finishSticker()
     }
 
@@ -325,7 +325,7 @@ class SheetKindPaintTest {
                 looks.append("$kind $tool ${painting.pixels()}\n")
             }
             painting.stick(Sticker.TURTLE, 460f, 330f)
-            painting.stick(Sticker.LEAF, 390f, 200f)
+            painting.stick(Sticker.LEAF, 390f, 200f, isPaint = false) // As in pictures from before stamps were paint.
             if (kind.reveal == null) painting.fill(600f, 640f, Color.rgb(200, 40, 90), Pattern.SOLID)
             painting.draw(Tool.ERASER, 390f to 300f, 600f to 360f)
             looks.append("$kind all ${painting.pixels()}\n")

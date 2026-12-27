@@ -1,37 +1,47 @@
 package com.ndepetris.coloring.core
 
-/** For every pixel, how far the nearest marked pixel is (squared) and which one it is. */
-internal class Nearest(val squaredDistance: IntArray, val index: IntArray)
+/** For every pixel, how far the nearest marked pixel is, squared. If nothing is marked, every distance is [FAR]. */
+internal inline fun distanceToMarked(width: Int, height: Int, marked: (Int) -> Boolean): IntArray =
+    markedInColumn(width, height, marked).also { alongRows(width, height, it, isDistance = true) }
 
-/**
- * Exact straight-line distances in two passes: down each column, then along each row, where the
- * closest column is found by keeping the lower edge of a set of parabolas.
- * If nothing is marked, every distance is [FAR] and every index is -1.
- */
-internal fun nearestMarked(width: Int, height: Int, marked: (Int) -> Boolean): Nearest {
-    val rowOf = IntArray(width * height) { -1 }
+/** For every pixel, which marked pixel is nearest. If nothing is marked, every index is -1. */
+internal inline fun nearestMarked(width: Int, height: Int, marked: (Int) -> Boolean): IntArray =
+    markedInColumn(width, height, marked).also { alongRows(width, height, it, isDistance = false) }
+
+/** The row of the nearest marked pixel in the same column, or -1. */
+internal inline fun markedInColumn(width: Int, height: Int, marked: (Int) -> Boolean): IntArray {
+    val rowOf = IntArray(width * height) { if (marked(it)) it / width else -1 }
     for (x in 0 until width) {
         var last = -1
         for (y in 0 until height) {
-            if (marked(y * width + x)) last = y
+            if (rowOf[y * width + x] == y) last = y
             rowOf[y * width + x] = last
         }
         last = -1
         for (y in height - 1 downTo 0) {
-            if (marked(y * width + x)) last = y
             val above = rowOf[y * width + x]
+            if (above == y) last = y
             if (last >= 0 && (above < 0 || last - y < y - above)) rowOf[y * width + x] = last
         }
     }
-    val distance = IntArray(width * height) { FAR }
-    val index = IntArray(width * height) { -1 }
+    return rowOf
+}
+
+/**
+ * Exact straight-line distances take two passes: down each column, which [markedInColumn] has done, then along each
+ * row. The closest column is found by keeping the lower edge of a set of parabolas. The result takes the place of
+ * [rowOf], because a page has room for few numbers per pixel on a tablet.
+ */
+internal fun alongRows(width: Int, height: Int, rowOf: IntArray, isDistance: Boolean) {
+    val rows = IntArray(width)
     val centers = IntArray(width)
     val starts = DoubleArray(width + 1)
     val drop = IntArray(width)
     for (y in 0 until height) {
+        rowOf.copyInto(rows, 0, y * width, (y + 1) * width)
         var count = 0
         for (x in 0 until width) {
-            val row = rowOf[y * width + x]
+            val row = rows[x]
             if (row < 0) continue
             drop[x] = (row - y) * (row - y)
             var from = Double.NEGATIVE_INFINITY
@@ -46,81 +56,132 @@ internal fun nearestMarked(width: Int, height: Int, marked: (Int) -> Boolean): N
             starts[count] = from
             count++
         }
-        if (count == 0) continue
+        if (count == 0) {
+            rowOf.fill(if (isDistance) FAR else -1, y * width, (y + 1) * width)
+            continue
+        }
         var k = 0
         for (x in 0 until width) {
             while (k + 1 < count && starts[k + 1] < x) k++
             val c = centers[k]
-            distance[y * width + x] = (x - c) * (x - c) + drop[c]
-            index[y * width + x] = rowOf[y * width + c] * width + c
+            rowOf[y * width + x] = if (isDistance) (x - c) * (x - c) + drop[c] else rows[c] * width + c
         }
     }
-    return Nearest(distance, index)
 }
 
 internal const val FAR = Int.MAX_VALUE
 
-/** Areas of touching pixels, numbered from 1. 0 means the pixel isn't part of any. */
+/** Areas of touching pixels, numbered from 1 in the order of their first pixels. 0 means the pixel isn't part of any. */
 internal class Areas(val labels: IntArray, val sizes: IntArray) {
     val count get() = sizes.size - 1
 }
 
 /** Finds the areas of [inside] pixels. Corners only count as touching if [corners] is true. */
-internal fun findAreas(width: Int, height: Int, corners: Boolean, inside: (Int) -> Boolean): Areas {
+internal inline fun findAreas(width: Int, height: Int, corners: Boolean, inside: (Int) -> Boolean): Areas {
+    // First, every pixel points to an earlier one of its area, or to itself. The first pixel of an area is its root.
     val labels = IntArray(width * height)
-    val sizes = ArrayList<Int>().apply { add(0) }
-    val queue = IntArray(width * height)
-    for (start in labels.indices) {
-        if (labels[start] != 0 || !inside(start)) continue
-        val label = sizes.size
-        labels[start] = label
-        queue[0] = start
-        var end = 1
-        var next = 0
-        while (next < end) {
-            forEachNeighbor(queue[next++], width, height, corners) {
-                if (labels[it] == 0 && inside(it)) {
-                    labels[it] = label
-                    queue[end++] = it
-                }
-            }
+    for (i in labels.indices) {
+        if (!inside(i)) {
+            labels[i] = -1
+            continue
         }
-        sizes.add(end)
+        labels[i] = i
+        val x = i % width
+        if (x > 0) join(labels, i, i - 1)
+        if (i >= width) {
+            join(labels, i, i - width)
+            if (corners && x > 0) join(labels, i, i - width - 1)
+            if (corners && x < width - 1) join(labels, i, i - width + 1)
+        }
     }
-    return Areas(labels, sizes.toIntArray())
+    return number(labels)
+}
+
+internal fun join(labels: IntArray, i: Int, neighbor: Int) {
+    if (labels[neighbor] < 0) return
+    val a = root(labels, i)
+    val b = root(labels, neighbor)
+    if (a < b) labels[b] = a else labels[a] = b
+}
+
+private fun root(labels: IntArray, start: Int): Int {
+    var i = start
+    while (labels[i] != i) {
+        labels[i] = labels[labels[i]] // Shortens the way for the next time.
+        i = labels[i]
+    }
+    return i
+}
+
+/** Replaces the pointers by numbers. A pixel points to an earlier one, which already has its number. */
+internal fun number(labels: IntArray): Areas {
+    var sizes = IntArray(1024)
+    var count = 0
+    for (i in labels.indices) {
+        val to = labels[i]
+        val label = when (to) {
+            -1 -> 0
+            i -> ++count
+            else -> labels[to]
+        }
+        labels[i] = label
+        if (label == 0) continue
+        if (label == sizes.size) sizes = sizes.copyOf(2 * label)
+        sizes[label]++
+    }
+    return Areas(labels, sizes.copyOf(count + 1))
 }
 
 /** Spreads the numbers in [labels] outward one pixel at a time, only through [open] pixels that have none. */
-internal fun spread(width: Int, height: Int, labels: IntArray, open: (Int) -> Boolean) {
-    val queue = IntArray(labels.size)
-    var end = 0
-    for (i in labels.indices) if (labels[i] != 0) queue[end++] = i
-    var next = 0
-    while (next < end) {
-        val from = queue[next++]
-        forEachNeighbor(from, width, height, corners = false) {
-            if (labels[it] == 0 && open(it)) {
-                labels[it] = labels[from]
-                queue[end++] = it
+internal inline fun spread(width: Int, height: Int, labels: IntArray, open: (Int) -> Boolean) {
+    // Pixels that get a number are marked with a minus until the end. So the first round can tell which had one before,
+    // and only the edge of what spreads has to wait in line.
+    val line = Line()
+    var start = 0
+    while (true) {
+        while (start < labels.size && labels[start] <= 0) start++
+        val from = if (start < labels.size) start++ else line.next()
+        if (from < 0) break
+        val number = if (labels[from] > 0) -labels[from] else labels[from]
+        val x = from % width
+        for (side in 0 until 4) {
+            val to = when (side) {
+                0 -> if (x > 0) from - 1 else -1
+                1 -> if (x < width - 1) from + 1 else -1
+                2 -> from - width
+                else -> if (from < width * (height - 1)) from + width else -1
+            }
+            if (to >= 0 && labels[to] == 0 && open(to)) {
+                labels[to] = number
+                line.add(to)
             }
         }
     }
+    for (i in labels.indices) if (labels[i] < 0) labels[i] = -labels[i]
 }
 
-private inline fun forEachNeighbor(i: Int, width: Int, height: Int, corners: Boolean, action: (Int) -> Unit) {
-    val x = i % width
-    val left = x > 0
-    val right = x < width - 1
-    val up = i >= width
-    val down = i < width * (height - 1)
-    if (left) action(i - 1)
-    if (right) action(i + 1)
-    if (up) action(i - width)
-    if (down) action(i + width)
-    if (corners) {
-        if (up && left) action(i - width - 1)
-        if (up && right) action(i - width + 1)
-        if (down && left) action(i + width - 1)
-        if (down && right) action(i + width + 1)
+/** Pixels that wait for their turn. It grows only as far as the most that wait at once. */
+internal class Line {
+    private var waiting = IntArray(4096)
+    private var first = 0
+    private var count = 0
+
+    fun add(pixel: Int) {
+        if (count == waiting.size) {
+            val longer = IntArray(2 * count)
+            for (i in 0 until count) longer[i] = waiting[(first + i) % count]
+            waiting = longer
+            first = 0
+        }
+        waiting[(first + count++) % waiting.size] = pixel
+    }
+
+    /** The one that has waited longest, or -1. */
+    fun next(): Int {
+        if (count == 0) return -1
+        val pixel = waiting[first]
+        first = (first + 1) % waiting.size
+        count--
+        return pixel
     }
 }

@@ -2,7 +2,6 @@ package com.ndepetris.coloring.packtool
 
 import com.ndepetris.coloring.core.ColorablePage
 import com.ndepetris.coloring.core.GrayImage
-import com.ndepetris.coloring.core.SheetProcessor
 import java.awt.image.BufferedImage
 import java.io.File
 import java.security.MessageDigest
@@ -17,14 +16,14 @@ class FinishedPage(val width: Int, val height: Int, private val lines: ByteArray
      * Java version may pack the same pixels differently.
      */
     val digest: String by lazy {
-        sha256("page $width $height ${thumb.width} ${thumb.height}\n".toByteArray(), lines, sections, thumb.bytes())
+        sha256("page $width $height ${thumb.width} ${thumb.height}\n".toByteArray(), lines, sections, thumb.pixels)
     }
 
     fun write(folder: File) {
         folder.mkdirs()
         ImageIO.write(image(width, height, lines), "png", File(folder, LINES))
         File(folder, SECTIONS).writeBytes(sections)
-        ImageIO.write(image(thumb.width, thumb.height, thumb.bytes()), "png", File(folder, THUMB))
+        ImageIO.write(image(thumb.width, thumb.height, thumb.pixels), "png", File(folder, THUMB))
     }
 
     companion object {
@@ -39,21 +38,18 @@ class FinishedPage(val width: Int, val height: Int, private val lines: ByteArray
                 sections[2 * i] = section.toByte()
                 sections[2 * i + 1] = (section.toInt() shr 8).toByte()
             }
-            val paper = GrayImage(page.width, page.height, IntArray(page.lines.size) { 255 - (page.lines[it].toInt() and 255) })
-            return FinishedPage(page.width, page.height, page.lines, sections, paper.scaleToLongEdge(SheetProcessor.LONG_EDGE / 4))
+            return FinishedPage(page.width, page.height, page.lines, sections, page.thumbnail())
         }
 
         fun read(folder: File): FinishedPage {
             val lines = pixels(File(folder, LINES))
-            return FinishedPage(lines.width, lines.height, lines.bytes(), File(folder, SECTIONS).readBytes(), pixels(File(folder, THUMB)))
+            return FinishedPage(lines.width, lines.height, lines.pixels, File(folder, SECTIONS).readBytes(), pixels(File(folder, THUMB)))
         }
 
         private fun pixels(file: File): GrayImage {
             val image = ImageIO.read(file)
-            return GrayImage(image.width, image.height, image.raster.getPixels(0, 0, image.width, image.height, null as IntArray?))
+            return GrayImage(image.width, image.height, image.raster.getPixels(0, 0, image.width, image.height, null as IntArray?).let { pixels -> ByteArray(pixels.size) { pixels[it].toByte() } })
         }
-
-        private fun GrayImage.bytes() = ByteArray(pixels.size) { pixels[it].toByte() }
 
         private fun image(width: Int, height: Int, gray: ByteArray) =
             BufferedImage(width, height, BufferedImage.TYPE_BYTE_GRAY).apply { raster.setDataElements(0, 0, width, height, gray) }

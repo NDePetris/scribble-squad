@@ -1,6 +1,7 @@
 package com.ndepetris.coloring
 
 import android.app.Activity
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
@@ -11,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import com.ndepetris.coloring.core.ImportedSheets
 import com.ndepetris.coloring.core.Picture
 import com.ndepetris.coloring.core.PictureSaver
 import com.ndepetris.coloring.core.PictureStore
@@ -68,13 +70,24 @@ class MainActivity : Activity() {
 
     val settings by lazy { Settings(this) }
 
+    private val builtIn by lazy { loadPacks(assets) }
+
+    /** Changes only on the main thread, as a whole. Every thread may read it. */
+    @Volatile private var known: Catalog? = null
+    val catalog get() = known ?: Catalog(builtIn, emptyList()).also { known = it }
+
     /** All packs, also those that children don't see. */
-    val packs by lazy { loadPacks(assets) }
+    val packs get() = catalog.packs
     val visiblePacks get() = packs.filter { !it.isRetired && it.id !in settings.hiddenPacks }
 
     /** All sheets. A picture can be opened even if its pack is hidden or retired. */
-    val pages by lazy { packs.flatMap { it.pages }.associateBy { it.id } }
+    val pages get() = catalog.pages
     val store get() = store(this)
+
+    /** What parents have added. Change it only on the saving thread. */
+    val sheets by lazy { ImportedSheets(File(filesDir, ImportedSheets.PACK)) }
+    val stage by lazy { ImportStage(File(cacheDir, "import")) }
+    val picker = FilePicker(this)
     val previews get() = previews(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,6 +121,9 @@ class MainActivity : Activity() {
                 addView(message)
             },
         )
+        // Comes before anything that Home reads, so Home knows these sheets from the start.
+        load({ sheets.tidy(); sheets.all() }, ::showSheets)
+        importThread.execute(stage::dropOld)
         show(HomeScreen(this))
         lookingThread.execute { Sticker.loadSmall() } // So that the tray is ready at the first tap.
     }
@@ -154,8 +170,22 @@ class MainActivity : Activity() {
         handler.post { if (!isDestroyed) result.onSuccess(show) }
     }
 
+    private fun showSheets(found: List<ImportedSheets.Entry>) {
+        val settings = settings // Pages may outlive this activity.
+        known = Catalog(builtIn, found.map { sheet -> ImportedPage(sheet) { settings.setReadable(it, false) } })
+    }
+
+    /** Changes the parent's own sheets on the saving thread, and then shows what is there now. */
+    fun <T> changeSheets(change: ImportedSheets.() -> T, then: (Result<T>) -> Unit) = load({
+        val result = runCatching { sheets.change() }.onFailure { Log.e("ScribbleSquad", "The sheets can't be changed", it) }
+        result to sheets.all()
+    }) { (result, found) ->
+        showSheets(found)
+        then(result)
+    }
+
     /** Whether a child can start a new picture on it. */
-    fun canStart(page: Page) = visiblePacks.any { page in it.pages }
+    fun canStart(page: Page) = visiblePacks.any { pack -> pack.pages.any { it.id == page.id } }
 
     fun startNew(page: Page) {
         if (canStart(page)) open(page) { startNew(it) }
@@ -325,7 +355,30 @@ class MainActivity : Activity() {
         super.onStop()
         if (opening != null && opening == openingReplay) cancelOpening() // Nobody is watching.
         screen.pause()
+        if (!picker.isWaiting) closeParentArea()
+    }
+
+    fun closeParentArea() {
         if (screens.any { it.isForParents }) goHome()
+    }
+
+    /** Somebody has opened the app anew instead of coming back from the file picker. It may be a child. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        picker.forget()
+        closeParentArea()
+    }
+
+    @Deprecated("Still the way to do this on Android 9 and 11.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) = picker.answer(requestCode, resultCode, data)
+
+    /** Android gives the answer before this. */
+    override fun onResume() {
+        super.onResume()
+        if (picker.isWaiting) {
+            picker.forget()
+            closeParentArea()
+        }
     }
 
     /** Pictures may have been saved or yesterday may have become today. */
@@ -358,6 +411,9 @@ class MainActivity : Activity() {
 
         /** Loads and draws whole pictures for replays and photos. */
         internal val lookingThread = Executors.newSingleThreadExecutor()
+
+        /** Reads what a parent wants to add and finds its sections, one at a time. */
+        internal val importThread = Executors.newSingleThreadExecutor()
         private const val PHOTO_REQUEST = 1
         private var store: PictureStore? = null
         private var previews: Previews? = null

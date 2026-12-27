@@ -29,8 +29,8 @@ class Sheet(val name: String, private val file: File, private val pdfPage: Int?)
 
     fun read(): GrayImage {
         val image = readImage()
-        // One row at a time, so a big image isn't held in memory a third time.
-        val pixels = IntArray(image.width * image.height)
+        // One row at a time, so a big image isn't held in memory a second time.
+        val pixels = ByteArray(image.width * image.height)
         val row = IntArray(image.width)
         for (y in 0 until image.height) {
             image.getRGB(0, y, image.width, 1, row, 0, image.width)

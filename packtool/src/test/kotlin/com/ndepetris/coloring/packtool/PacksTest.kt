@@ -196,6 +196,7 @@ class PacksTest {
             if (name == "zoo/dog/sections.bin") bytes.also { it[0] = 0; it[1] = 0 } else bytes
         }
         refuses("zoo/dog/lines.png doesn't fit the page: it isn't a whole picture") { name, bytes -> if (name == "zoo/dog/lines.png") bytes.copyOf(40) else bytes }
+        json("is the pack for sheets that parents add", "\"id\": \"zoo\"", "\"id\": \"my-sheets\"")
         refuses("The app has no pages") { name, bytes -> bytes.takeIf { !name.startsWith("zoo") } }
         assertContains(assertFailsWith<Problem> { checkRelease(apk, null, File(folder, "nothing"), null) }.message!!, "There are no finished pages")
     }

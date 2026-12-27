@@ -161,7 +161,7 @@ class RegionMembershipTest {
      */
     private fun floodFill(image: GrayImage): IntArray {
         val width = image.width
-        val open = BooleanArray(image.pixels.size) { image.pixels[it] > 200 }
+        val open = BooleanArray(image.pixels.size) { image[it] > 200 }
         val areas = IntArray(open.size)
         val members = IntArray(open.size)
         var next = 0

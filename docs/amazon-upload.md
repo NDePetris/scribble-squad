@@ -7,7 +7,7 @@ Button names come from Amazon's help pages as of December 2026 and may differ sl
 - `app-release.apk`, the signed app
 - `icon-512.png`, for the app icon field
 
-The newest app and icon are in the Scribble Squad project's files, named `release-1.3/scribble-squad-0.0.21-test.apk` and `steps-6-to-8/squad-icon-512.png`.
+The newest app and icon are in the Scribble Squad project's files, named `release-1.1/scribble-squad-0.0.23-test.apk` and `steps-6-to-8/squad-icon-512.png`.
 
 Don't also copy the APK onto a tablet by hand. Amazon re-signs the app, so a hand-installed copy and an Amazon copy can't update each other.
 
@@ -90,6 +90,8 @@ sha256sum app-release.apk
 | 19 | 0.0.19 | `e909d11` | `71006cd3799a22cbceef3ee1c0ce4f4b481ec479cb6194435bce8ee4d39ccb6a` | Only for steps 10 to 14 in `device-check.md`, not for the children: the refined Art Studio on Home and the new drawing controls. Its Art Studio paints exactly like build 18. The final build of release 1.3 follows once the tablet has decided about the kaleidoscope's copies and the fill. Updating from build 15 on an emulator left every saved picture file unchanged. Not installed on a tablet yet |
 | 20 | 0.0.20 | `cbecc83` | `cf15929d6a51b82731c4b8bc0df2e83e0ef72cf69793939198afe9ffc99edd32` | Not for the children, replaced by build 21: the newest sticker can be moved, resized and turned, and new stamps are paint. It saved those stamps as kind 7, which means above the paint in every other build, so a stamp made with it can move on top when its picture is repeated from the log. Updating from build 19 on an emulator left every saved picture file unchanged, and stamps in an older picture stayed on top. Older builds can't read resized stickers or new stamps, so don't go back |
 | 21 | 0.0.21 | `b022fb7` | `820bb3c8469337cbed1b705d2d82c514ff3576c7f5a30c0e25520f718cae282b` | For the children's test and steps 10 to 15 in `device-check.md`: moving, resizing and turning the newest sticker, stamps as paint with their own kind of action, and Solid and Pattern buttons for Fill. Updating from build 19 on an emulator left every saved picture file unchanged, and its stamp stayed above new paint. Don't go back to an older build. Not installed on a tablet yet |
+| 22 | 0.0.22 | `0376739` | `f25619fe82de6795c438dfa852c1337b94957b996a77b3a495b16a7f0f62b085` | Only for the parent's checks in `device-check.md`, not for the children: adding sheets from image and PDF files, and the Sections button that measures the memory for it. Updating from build 21 on an emulator left every saved picture file unchanged. Older builds can't open pictures of added sheets, so don't go back after coloring one. Replaced by build 23 after a review |
+| 23 | 0.0.23 | `8cdeda5` | `93d901e40ba8d8d82f89532f84f339c6bbb957f22e24b14bbf257d65e097521f` | Only for the parent's checks in `device-check.md`, not for the children: the review's fixes for adding sheets, and a Memory check that goes through several imports by itself. Updating from build 22 on an emulator left an added sheet and its picture unchanged. Not installed on a tablet yet |
 
 ## Signing key
 

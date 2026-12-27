@@ -4,29 +4,44 @@ import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.ndepetris.coloring.core.GrayImage
+import com.ndepetris.coloring.core.ImportedSheets
 import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.Sheet
 import com.ndepetris.coloring.core.SheetKind
 import com.ndepetris.coloring.core.SheetProcessor
+import java.io.IOException
 import org.json.JSONObject
 
-/**
- * One sheet of a pack. Its files are in the folder that [id] names. If the sheet has moved, children find it in the pack
- * [shownIn]. The ID stays, because pictures remember it.
- */
-class Page(val id: String, val title: String, val width: Int, val height: Int, val kind: SheetKind, val shownIn: String?, private val assets: AssetManager) {
-    private val folder = "packs/$id"
-
+/** One sheet that can be colored. Its [id] stays the same forever, because pictures remember it. */
+abstract class Page(val id: String, val title: String, val width: Int, val height: Int, val kind: SheetKind, val shownIn: String? = null) {
     /** How dark the printed line is at each pixel. */
-    fun loadLines(): Bitmap = load("lines.png", Bitmap.Config.ALPHA_8)
+    abstract fun loadLines(): Bitmap
 
     /** The blank sheet, a quarter of its size. */
-    fun loadPreview(): Bitmap = load("thumb.png", Bitmap.Config.ARGB_8888)
+    abstract fun loadPreview(): Bitmap
 
-    /** What a gallery shows of a sheet that isn't started. Blank paper has a decorated cover, which never gets into a picture. */
-    fun loadCover(): Bitmap = if (kind.isOpen) load("cover.png", Bitmap.Config.ARGB_8888) else loadPreview()
+    /** What a gallery shows of a sheet that isn't started. */
+    open fun loadCover(): Bitmap = loadPreview()
+    abstract fun loadSections(): SectionMap
 
-    fun loadSections(): SectionMap = assets.open("$folder/sections.bin").buffered().use { SectionMap.read(it, width, height) }
+    /** What a picture remembers about its sheet. The version is always 1, because changed art gets a new ID. */
+    fun sheet(sections: SectionMap) = Sheet(id, 1, width, height, sections.checksum)
+}
+
+/**
+ * A sheet that comes with the app. Its files are in the folder that [id] names. If the sheet has moved, children find it
+ * in the pack [shownIn].
+ */
+private class BuiltInPage(id: String, title: String, width: Int, height: Int, kind: SheetKind, shownIn: String?, private val assets: AssetManager) : Page(id, title, width, height, kind, shownIn) {
+    private val folder = "packs/$id"
+
+    override fun loadLines() = load("lines.png", Bitmap.Config.ALPHA_8)
+    override fun loadPreview() = load("thumb.png", Bitmap.Config.ARGB_8888)
+
+    /** Blank paper has a decorated cover, which never gets into a picture. */
+    override fun loadCover() = if (kind.isOpen) load("cover.png", Bitmap.Config.ARGB_8888) else loadPreview()
+    override fun loadSections() = assets.open("$folder/sections.bin").buffered().use { SectionMap.read(it, width, height) }
 
     private fun load(name: String, config: Bitmap.Config): Bitmap = assets.open("$folder/$name").use {
         val options = BitmapFactory.Options().apply {
@@ -35,9 +50,42 @@ class Page(val id: String, val title: String, val width: Int, val height: Int, v
         }
         checkNotNull(BitmapFactory.decodeStream(it, null, options)) { "$folder/$name can't be read" }
     }
+}
 
-    /** What a picture remembers about its sheet. The version is always 1, because changed art gets a new ID. */
-    fun sheet(sections: SectionMap) = Sheet(id, 1, width, height, sections.checksum)
+/**
+ * A sheet that a parent has added on this tablet. Its files are only unpacked when they are needed, so damage may show
+ * late. [noteDamage] then hears about it, on whatever thread that was.
+ */
+class ImportedPage(val sheet: ImportedSheets.Entry, private val noteDamage: (String) -> Unit = {}) : Page(sheet.id, sheet.title, sheet.width, sheet.height, SheetKind.LINES) {
+    override fun loadLines() = alphaBitmap(noted { sheet.readLines() }, width, height)
+    override fun loadPreview() = GrayImage(sheet.thumbWidth, sheet.thumbHeight, noted { sheet.readThumb() }).toBitmap()
+    override fun loadSections() = noted { sheet.readSections() }
+
+    private fun <T> noted(read: () -> T): T = try {
+        read()
+    } catch (e: IOException) {
+        noteDamage(id)
+        throw e
+    }
+
+    /** Unpacks all of it. Only for a sheet that has failed before. */
+    fun canBeRead() = try {
+        sheet.readThumb()
+        sheet.readLines()
+        sheet.readSections()
+        true
+    } catch (_: IOException) {
+        false
+    }
+}
+
+/** Everything that can be colored. It is made anew when a parent adds or changes a sheet. */
+class Catalog(builtIn: List<Pack>, val imported: List<ImportedPage>) {
+    /** The parent's own sheets come first. Without any that children see, there is no such pack. */
+    val packs: List<Pack> = listOfNotNull(imported.filter { !it.sheet.isHidden }.takeIf { it.isNotEmpty() }?.let { Pack(ImportedSheets.PACK, "My Sheets", isRetired = false, it) }) + builtIn
+
+    /** All sheets by ID, also hidden ones. A picture can be opened even if children don't see its sheet anymore. */
+    val pages: Map<String, Page> = (builtIn.flatMap { it.pages } + imported).associateBy { it.id }
 }
 
 /**
@@ -87,6 +135,7 @@ internal fun readPack(name: String, json: String, assets: AssetManager): Pack {
     val pack = JSONObject(json)
     require(pack.getInt("format") == 1) { "It is from a newer version" }
     require(pack.getString("id") == name) { "It doesn't fit its folder" }
+    require(name != ImportedSheets.PACK) { "This name is for the parent's own sheets" }
     val pages = pack.getJSONArray("pages")
     return Pack(
         name,
@@ -95,7 +144,7 @@ internal fun readPack(name: String, json: String, assets: AssetManager): Pack {
         List(pages.length()) { i ->
             val page = pages.getJSONObject(i)
             val sizes = 1..SheetProcessor.LONG_EDGE
-            Page(page.getString("id"), page.getString("title"), page.getInt("width"), page.getInt("height"), kindOf(page), if (page.has("shownIn")) page.getString("shownIn") else null, assets).also {
+            BuiltInPage(page.getString("id"), page.getString("title"), page.getInt("width"), page.getInt("height"), kindOf(page), if (page.has("shownIn")) page.getString("shownIn") else null, assets).also {
                 // A page of another pack would take the place of the real one.
                 require(it.id.startsWith("$name/") && it.width in sizes && it.height in sizes) { "${it.id} is damaged" }
             }

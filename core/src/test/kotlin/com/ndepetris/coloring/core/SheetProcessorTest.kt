@@ -54,7 +54,7 @@ class SheetProcessorTest {
     fun `a line that fades still closes a shape, but soft shading doesn't make a line`() {
         val sheet = square()
         fun paint(left: Int, top: Int, right: Int, bottom: Int, gray: Int) {
-            for (y in top until bottom) for (x in left until right) sheet.pixels[y * sheet.width + x] = gray
+            for (y in top until bottom) for (x in left until right) sheet[y * sheet.width + x] = gray
         }
         paint(500, 890, 540, 910, 255)
         paint(500, 900, 540, 902, 210) // Too faint to be a line by itself.
@@ -68,9 +68,9 @@ class SheetProcessorTest {
         // A thin sliver that narrows in the middle, drawn as two black slabs with paper between them.
         for (x in 200 until 800) {
             val half = if (x in 480 until 520) 2 else 4
-            for (y in 480 until 520) if (y !in 500 - half until 500 + half) sheet.pixels[y * sheet.width + x] = 0
+            for (y in 480 until 520) if (y !in 500 - half until 500 + half) sheet[y * sheet.width + x] = 0
         }
-        for (y in 480 until 520) for (x in listOf(200, 201, 202, 203, 796, 797, 798, 799)) sheet.pixels[y * sheet.width + x] = 0
+        for (y in 480 until 520) for (x in listOf(200, 201, 202, 203, 796, 797, 798, 799)) sheet[y * sheet.width + x] = 0
         assertEquals(3, SheetProcessor.process(sheet, SheetSettings(gapBridge = 0)).sectionCount)
         assertEquals(3, SheetProcessor.process(sheet, SheetSettings(gapBridge = 12)).sectionCount)
     }
@@ -96,7 +96,7 @@ class SheetProcessorTest {
 
     @Test
     fun `a blank sheet is one section and is flagged`() {
-        val page = SheetProcessor.process(GrayImage(300, 400, IntArray(120_000) { 250 }))
+        val page = SheetProcessor.process(GrayImage(300, 400, ByteArray(120_000) { 250.toByte() }))
         assertEquals(1, page.sectionCount)
         assertEquals(2, page.warnings.size)
         assertEquals(2048, page.height)

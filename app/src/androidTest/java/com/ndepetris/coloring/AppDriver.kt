@@ -12,14 +12,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.junit.Assert.assertTrue
 
-/** Uses the real app like a child would. It starts without any pictures, so never run it on a tablet that holds some. */
+/** Uses the real app like a child would. It starts without any pictures or added sheets, so never run it on a tablet that holds some. */
 class AppDriver {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val files: File = instrumentation.targetContext.filesDir
     val main: MainActivity
 
     init {
-        onSavingThread { listOf("pictures", "pictures-trash").forEach { File(files, it).deleteRecursively() } }
+        onSavingThread { listOf("pictures", "pictures-trash", "my-sheets").forEach { File(files, it).deleteRecursively() } }
+        MainActivity.importThread.submit { File(instrumentation.targetContext.cacheDir, "import").deleteRecursively() }.get()
         instrumentation.targetContext.getSharedPreferences(Settings.NAME, Context.MODE_PRIVATE).edit().clear().commit()
         val intent = Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         main = instrumentation.startActivitySync(intent) as MainActivity
@@ -36,8 +37,8 @@ class AppDriver {
         return result!!.getOrThrow()
     }
 
-    fun <T> waitFor(what: String, look: () -> T?): T {
-        val end = SystemClock.uptimeMillis() + 30_000
+    fun <T> waitFor(what: String, seconds: Int = 30, look: () -> T?): T {
+        val end = SystemClock.uptimeMillis() + seconds * 1000
         while (true) {
             onScreen(look)?.let { return it }
             assertTrue("no $what", SystemClock.uptimeMillis() < end)

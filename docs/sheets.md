@@ -6,6 +6,8 @@
 
 Sheets are processed one at a time, so a big folder is fine. Images over 50 million pixels, about 7000 x 7000, are refused. Shrink them first.
 
+Parents can also add single sheets on a tablet, in the parent area. `SPEC.md` says how that works. This page is about packs that come with the app.
+
 ## Processed isn't approved
 
 The tool can tell that it finished a sheet. It can't tell whether the sheet is good to color. A sheet is approved only when a person has looked at it and checked that:

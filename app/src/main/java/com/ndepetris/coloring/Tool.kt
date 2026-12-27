@@ -80,8 +80,8 @@ enum class Tool(
         if (this@Tool == ERASER) xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
     }
 
-    /** Draws one step of a stroke, from one point to the next. */
-    fun mark(canvas: Canvas, fromX: Float, fromY: Float, toX: Float, toY: Float, width: Float, paint: Paint) = when (this) {
+    /** Draws one step of a stroke, from one point to the next. The stroke lends it a [spot], so that drawing creates no garbage. */
+    fun mark(canvas: Canvas, fromX: Float, fromY: Float, toX: Float, toY: Float, width: Float, paint: Paint, spot: RectF) = when (this) {
         PENCIL -> canvas.drawCircle(toX, toY, width / 2, paint)
         BRUSH -> {
             spot.set(toX - width / 2, toY - width / 2, toX + width / 2, toY + width / 2)
@@ -98,9 +98,6 @@ enum class Tool(
         const val LOOK = 1
 
         fun of(id: Int) = values().find { it.id == id }
-
-        /** Reused, so that drawing creates no garbage. */
-        private val spot = RectF()
 
         /** Opaque in the middle, fading to nothing at the edge. */
         private val softDot: Bitmap by lazy {

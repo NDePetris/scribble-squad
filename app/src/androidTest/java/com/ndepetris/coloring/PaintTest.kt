@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -77,7 +78,7 @@ class PaintTest {
             var lastX = route[0].first.toFloat()
             var lastY = route[0].second.toFloat()
             StrokePath(tool.spacing(width)) { x, y ->
-                tool.mark(canvas, lastX, lastY, x, y, brush?.next() ?: width, paint)
+                tool.mark(canvas, lastX, lastY, x, y, brush?.next() ?: width, paint, RectF())
                 lastX = x
                 lastY = y
             }.apply {

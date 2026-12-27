@@ -42,11 +42,11 @@ class SheetKindTest {
     @Test
     fun contractsStay() = assertEquals(
         """
-            blank 1536 2048, copies 1.0,0.0,0.0,1.0, paper ffffffff, reveal null, fill fe5925b2
-            mirror 1536 2048, copies 1.0,0.0,0.0,1.0 -1.0,0.0,0.0,1.0, paper ffffffff, reveal null, fill fe5925b2
-            kaleidoscope 1536 2048, copies 1.0,-0.0,0.0,1.0 -1.0,-0.0,-0.0,1.0 -0.5,-0.8660254,0.8660254,-0.5 0.5,-0.8660254,-0.8660254,-0.5 -0.5,0.8660254,-0.8660254,-0.5 0.5,0.8660254,0.8660254,-0.5, paper ffffffff, reveal null, fill fe5925b2
-            scratch-rainbow 1536 2048, copies 1.0,0.0,0.0,1.0, paper ff17171b, reveal ffe8363c ffff8a1f ffffdc32 ff4cc95a ff22b8e6 ff4666f0 ffb04ae0, fill null
-            scratch-sunset 1536 2048, copies 1.0,0.0,0.0,1.0, paper ff17171b, reveal ff6a3fd0 ffc63fb8 ffff4f86 ffff7a4a ffffb02e ffffe45c, fill null
+            blank 1536 2048, copies 1.0,0.0,0.0,1.0, soft brush as usual, building marks cut at none, paper ffffffff, scratch none, fill c4b3bc97
+            mirror 1536 2048, copies 1.0,0.0,0.0,1.0 -1.0,0.0,0.0,1.0, soft brush as usual, building marks cut at 0.0,-1.0 0.0,1.0, paper ffffffff, scratch none, fill c4b3bc97
+            kaleidoscope 1536 2048, copies 1.0,-0.0,0.0,1.0 -1.0,-0.0,-0.0,1.0 -0.5,-0.8660254,0.8660254,-0.5 0.5,-0.8660254,-0.8660254,-0.5 -0.5,0.8660254,-0.8660254,-0.5 0.5,0.8660254,0.8660254,-0.5, soft brush every 2 dots at 106, building marks cut at 0.0,-1.0 0.8660254,-0.5 0.8660254,0.5 0.0,1.0 -0.8660254,0.5 -0.8660254,-0.5, paper ffffffff, scratch none, fill c4b3bc97
+            scratch-rainbow 1536 2048, copies 1.0,0.0,0.0,1.0, soft brush as usual, building marks cut at none, paper ff17171b, scratch ffe8363c ffff8a1f ffffdc32 ff4cc95a ff22b8e6 ff4666f0 ffb04ae0 evenly from 0,0 to 1536,2048, fill none
+            scratch-sunset 1536 2048, copies 1.0,0.0,0.0,1.0, soft brush as usual, building marks cut at none, paper ff17171b, scratch ff6a3fd0 ffc63fb8 ffff4f86 ffff7a4a ffffb02e ffffe45c evenly from 0,0 to 1536,2048, fill none
         """.trimIndent(),
         SheetKind.values().filter { it.isOpen }.joinToString("\n") { it.contract(1536, 2048) },
     )

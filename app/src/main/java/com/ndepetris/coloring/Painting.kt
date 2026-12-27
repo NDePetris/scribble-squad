@@ -17,11 +17,11 @@ import com.ndepetris.coloring.core.Change
 import com.ndepetris.coloring.core.FreeFill
 import com.ndepetris.coloring.core.PaintTile
 import com.ndepetris.coloring.core.Picture
-import com.ndepetris.coloring.core.PixelSet
 import com.ndepetris.coloring.core.Placement
 import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.SheetKind
 import com.ndepetris.coloring.core.StrokePath
+import com.ndepetris.coloring.core.Symmetry
 import com.ndepetris.coloring.core.TileCopy
 import com.ndepetris.coloring.core.UndoHistory
 import java.nio.ByteBuffer
@@ -90,12 +90,14 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
 
         private val tool = brush.tool
 
-        /** Six soft strokes at once are a lot of work, so there every second dot is left out and the others are stronger. */
-        private val isSparse = tool == Tool.BRUSH && copies.size > 2
+        /** Its own, because pictures are painted on several threads at once. */
+        private val spot = RectF()
+
+        private val step = if (tool == Tool.BRUSH && symmetry.isSparse) Symmetry.SPARSE_STEP else 1
         private val fullWidth = tool.widths[brush.size]
         private val marks = tool.paint(brush.color, brush.pattern, fullWidth).apply {
             if (tool == Tool.SCRATCH) shader = reveal
-            if (isSparse) alpha = SPARSE_ALPHA
+            if (step > 1) alpha = Symmetry.SPARSE_ALPHA
         }
         private val mask = if (brush.stayInside && !kind.isOpen) maskOf(sections.at(x, y)) else null
         private val brushWidth = if (tool == Tool.BRUSH) BrushWidth(fullWidth) else null
@@ -109,7 +111,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         val erases = tool == Tool.ERASER
         val joining = tool.strokePaint()
 
-        private val path = StrokePath(tool.spacing(fullWidth) * if (isSparse) 2 else 1) { toX, toY ->
+        private val path = StrokePath(tool.spacing(fullWidth) * step) { toX, toY ->
             val width = brushWidth?.next() ?: fullWidth
             // Where a mark meets its own copies, each stays in its part of the page, or they would make a dark spot.
             val meets = tool.buildsUp && symmetry.distanceToLine(toX - middleX, toY - middleY) < width / 2 + 1
@@ -136,10 +138,10 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
                         canvas.save()
                         canvas.clipPath(wedge)
                     }
-                    tool.mark(canvas, fromX, fromY, toX, toY, width, marks)
+                    tool.mark(canvas, fromX, fromY, toX, toY, width, marks, spot)
                     if (wedge != null) canvas.restore()
                 }
-                if (erases && stickers.has(it)) tool.mark(wiped.canvas(it), fromX, fromY, toX, toY, width, marks)
+                if (erases && stickers.has(it)) tool.mark(wiped.canvas(it), fromX, fromY, toX, toY, width, marks, spot)
             }
             fresh.union(left, top, right, bottom)
         }
@@ -179,7 +181,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         fun finish() {
             path.finish()
             // A tap may wobble, which makes a second point.
-            if (points <= 2) repeat(tool.tapMarks / (if (isSparse) 2 else 1) - 1) { path.start(lastX, lastY) }
+            if (points <= 2) repeat(tool.tapMarks / step - 1) { path.start(lastX, lastY) }
             trim()
         }
 
@@ -289,22 +291,20 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             if (isOnPage(copyX, copyY)) fill.add(copyX.toInt(), copyY.toInt())
         }
         val bytes = ByteArray(PaintLayer.TILE * PaintLayer.TILE)
-        fun shape(pixels: PixelSet, tile: Int): Bitmap? {
-            if (pixels.mask(paint.left(tile), paint.top(tile), PaintLayer.TILE, bytes) == 0) return null
+        fun inside(tile: Int): Bitmap? {
+            if (fill.inside.mask(paint.left(tile), paint.top(tile), PaintLayer.TILE, bytes) == 0) return null
             return Bitmap.createBitmap(PaintLayer.TILE, PaintLayer.TILE, Bitmap.Config.ALPHA_8).apply { copyPixelsFromBuffer(ByteBuffer.wrap(bytes)) }
         }
         val over = Paint().apply { this.color = color }
         val remove = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
-        val below = Paint().apply {
-            this.color = color
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OVER)
-        }
+        val pixels = IntArray(PaintLayer.TILE * PaintLayer.TILE)
+        val sameOrder = Color.argb(255, Color.blue(color), Color.green(color), Color.red(color))
         val isChanged = change((0 until paint.tileCount).filter { fill.touches(it) }, emptyList()) {
             for (tile in 0 until paint.tileCount) {
                 val left = paint.left(tile).toFloat()
                 val top = paint.top(tile).toFloat()
-                shape(fill.under, tile)?.let { paint.canvas(tile).drawBitmap(it, left, top, below) }
-                shape(fill.inside, tile)?.let {
+                if (paint.read(tile, pixels) && fill.paintEdges(tile, pixels, sameOrder)) paint.write(tile, pixels)
+                inside(tile)?.let {
                     paint.canvas(tile).drawBitmap(it, left, top, remove)
                     paint.canvas(tile).drawBitmap(it, left, top, over)
                 }
@@ -510,9 +510,6 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     companion object {
         /** Points of a stroke to paint before looking whether someone wants to stop. */
         private const val MOST_AT_ONCE = 500
-
-        /** One dot of this covers as much as two ordinary ones of the soft brush. */
-        private const val SPARSE_ALPHA = 106
 
         /** How far around a spot to look for its color, in page pixels. */
         private const val PICK_REACH = 4

@@ -92,12 +92,15 @@ class PixelSet(val width: Int, val height: Int) {
 
     internal fun copy() = PixelSet(width, height).also { bits.copyInto(it.bits) }
 
-    internal inline fun forEach(use: (x: Int, y: Int) -> Unit) {
-        for (i in bits.indices) {
-            var left = bits[i]
-            while (left != 0L) {
-                use(i % perRow * 64 + java.lang.Long.numberOfTrailingZeros(left), i / perRow)
-                left = left and left - 1
+    internal inline fun forEach(use: (x: Int, y: Int) -> Unit) = forEach(0, 0, maxOf(perRow * 64, height), use)
+
+    /** Only those in a square that starts at a multiple of 64. */
+    internal inline fun forEach(left: Int, top: Int, size: Int, use: (x: Int, y: Int) -> Unit) {
+        for (y in top until minOf(top + size, height)) for (i in left / 64 until minOf((left + size + 63) / 64, perRow)) {
+            var word = bits[y * perRow + i]
+            while (word != 0L) {
+                use(i * 64 + java.lang.Long.numberOfTrailingZeros(word), y)
+                word = word and word - 1
             }
         }
     }
@@ -123,9 +126,15 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
     /** The faint edges and grain of what is drawn around it. There the color goes under the paint, or pale spots would be left. */
     val under = PixelSet(width, height)
 
+    /** Edges and grain that an earlier fill has already gone under, and the color it had. The new color takes its place there. */
+    private class Tinted(val pixels: PixelSet, val color: Int)
+    private val tinted = ArrayList<Tinted>()
+
     private val columns = (width + TILE - 1) / TILE
     private val tile = IntArray(TILE * TILE)
-    private val opacity = ByteArray(width * height)
+
+    /** How much of the color below each pixel hides. It is 0 where nothing can go under it. */
+    private val solidity = ByteArray(width * height)
 
     private var likeColor = 0
     private var like: PixelSet? = null
@@ -151,16 +160,69 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
         }
         found.regrow(like)
         inside.add(found)
-        climb(found)
+        if (isFilled(color)) {
+            val edge = PixelSet(width, height)
+            climb(found, edge, isAgain = true)
+            for (other in tinted) edge.remove(other.pixels)
+            tinted += Tinted(edge, color)
+        } else {
+            climb(found, under, isAgain = false)
+        }
         under.remove(inside)
+        for (other in tinted) {
+            other.pixels.remove(inside)
+            under.remove(other.pixels) // Each pixel changes once.
+        }
     }
 
     /** Whether the fill changes this square of the page. */
     fun touches(tile: Int): Boolean {
         val left = tile % columns * TILE
         val top = tile / columns * TILE
-        return inside.hasAny(left, top, TILE) || under.hasAny(left, top, TILE)
+        return inside.hasAny(left, top, TILE) || touchesEdges(left, top)
     }
+
+    private fun touchesEdges(left: Int, top: Int) = under.hasAny(left, top, TILE) || tinted.any { it.pixels.hasAny(left, top, TILE) }
+
+    /** Colors the edges in one square, whose pixels are in [pixels]. Returns false if it has none. [color] is solid, in the same order as a pixel. */
+    fun paintEdges(tile: Int, pixels: IntArray, color: Int): Boolean {
+        val left = tile % columns * TILE
+        val top = tile / columns * TILE
+        if (!touchesEdges(left, top)) return false
+        fun paint(set: PixelSet, change: (Int) -> Int) = set.forEach(left, top, TILE) { x, y ->
+            val at = (y - top) * TILE + x - left
+            pixels[at] = change(pixels[at])
+        }
+        paint(under) { mix(it, 0, color, 255 - (it ushr 24)) }
+        for (edge in tinted) paint(edge.pixels) { mix(it, edge.color, color, 255 - solidityOver(it, edge.color)) }
+        return true
+    }
+
+    /** Puts one color in the place of another, which shows through this much. */
+    private fun mix(pixel: Int, old: Int, new: Int, share: Int): Int {
+        var mixed = TINTED shl 24
+        for (part in 0..16 step 8) {
+            val change = ((new ushr part and 255) - (old ushr part and 255)) * share
+            mixed = mixed or (((pixel ushr part and 255) + (change + if (change < 0) -127 else 127) / 255).coerceIn(0, TINTED) shl part)
+        }
+        return mixed
+    }
+
+    /**
+     * The least that must lie over [below] to make it look like this pixel, from 0 to 255. What a child drew there isn't
+     * known anymore, but this is close, and taking the new color away again later gives the same.
+     */
+    private fun solidityOver(pixel: Int, below: Int): Int {
+        var most = 0
+        for (part in 0..16 step 8) {
+            val here = pixel ushr part and 255
+            val there = below ushr part and 255
+            if (here != there) most = maxOf(most, if (here < there) (there - here) * 255 / there else (here - there) * 255 / (255 - there))
+        }
+        return most
+    }
+
+    private fun isFilled(color: Int) = color ushr 24 >= TINTED
 
     /** Takes back the room that closing the gaps took away. */
     private fun PixelSet.regrow(room: PixelSet) = apply {
@@ -177,6 +239,7 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
         val red = onPaper(color, 0)
         val green = onPaper(color, 8)
         val blue = onPaper(color, 16)
+        val isFilled = isFilled(color)
         fun isLike(pixel: Int) = abs(onPaper(pixel, 0) - red) <= NEAR && abs(onPaper(pixel, 8) - green) <= NEAR && abs(onPaper(pixel, 16) - blue) <= NEAR
         val isEmptyLike = isLike(0)
         for (top in 0 until height step TILE) for (left in 0 until width step TILE) {
@@ -197,7 +260,12 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
                             isLastLike = isLike(pixel)
                         }
                         if (isLastLike) word = word or (1L shl (x and 63))
-                        opacity[y * width + x] = (pixel ushr 24).toByte()
+                        val alpha = pixel ushr 24
+                        solidity[y * width + x] = when {
+                            !isFilled -> if (alpha < TINTED) alpha else 0
+                            alpha == TINTED -> solidityOver(pixel, color).coerceAtLeast(1)
+                            else -> 0
+                        }.toByte()
                     }
                     like.bits[y * like.perRow + (start shr 6)] = word
                 }
@@ -304,9 +372,10 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
 
     /**
      * From the edge of what was found into the paint around it: a short way through faint paint such as pencil grain, and
-     * then on as long as the paint gets more solid.
+     * then on as long as the paint gets more solid. Coloring [isAgain], it also goes over even paint, because it only
+     * enters edges that an earlier fill has colored.
      */
-    private fun climb(found: PixelSet) {
+    private fun climb(found: PixelSet, into: PixelSet, isAgain: Boolean) {
         val edge = found.copy().apply {
             shrink()
             for (i in bits.indices) bits[i] = found.bits[i] and bits[i].inv()
@@ -324,10 +393,10 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
             for (side in 0 until 4) {
                 val nextX = x + (if (side == 0) -1 else if (side == 1) 1 else 0)
                 val nextY = y + (if (side == 2) -1 else if (side == 3) 1 else 0)
-                if (nextX !in 0 until width || nextY !in 0 until height || under[nextX, nextY] || found[nextX, nextY]) continue
+                if (nextX !in 0 until width || nextY !in 0 until height || into[nextX, nextY] || found[nextX, nextY]) continue
                 val next = nextY * width + nextX
-                if (!canEnter(opacity[at].toInt() and 255, opacity[next].toInt() and 255)) continue
-                under[nextX, nextY] = true
+                if (!canEnter(solidity[at].toInt() and 255, solidity[next].toInt() and 255)) continue
+                into[nextX, nextY] = true
                 add(next)
             }
         }
@@ -337,7 +406,7 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
             while (next < end) spread(reached[next++]) { _, to -> to in 1 until FAINT }
         }
         next = 0
-        while (next < count) spread(reached[next++]) { from, to -> to > from }
+        while (next < count) spread(reached[next++]) { from, to -> to > from || isAgain && to == from && to != 0 }
     }
 
     companion object {
@@ -348,6 +417,12 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
 
         /** A gap up to twice this wide is closed, in pixels. */
         private const val GAP = 4
+
+        /**
+         * The opacity of edges that a color went under. Nobody can see that they aren't quite solid, but it tells the next
+         * fill where they are, so that the old color doesn't stay there forever.
+         */
+        private const val TINTED = 254
 
         /** Paint below this is faint. The marker is a little more solid, and keeps its look. */
         private const val FAINT = 200
@@ -369,14 +444,22 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
                 val alpha = maxOf(if (isGap) 0 else solid, grain, wash)
                 page[y * size + x] = alpha shl 24 or (alpha * 40 / 255 shl 16) or (alpha * 90 / 255 shl 8) or alpha * 200 / 255
             }
-            val fills = listOf(listOf(200 to 200), listOf(20 to 20, 490 to 20), listOf(400 to 435), listOf(500 to 500, 430 to 100)).map { spots ->
-                FreeFill(size, size) { tile, into ->
-                    for (y in 0 until TILE) page.copyInto(into, y * TILE, (tile / 2 * TILE + y) * size + tile % 2 * TILE, (tile / 2 * TILE + y) * size + tile % 2 * TILE + TILE)
-                    true
-                }.apply { spots.forEach { (x, y) -> add(x, y) } }
-            }
             val crc = CRC32()
-            for (fill in fills) for (set in listOf(fill.inside, fill.under)) for (word in set.bits) for (part in 0 until 64 step 8) crc.update((word ushr part).toInt() and 255)
+            fun add(number: Int) { for (part in 0 until 32 step 8) crc.update(number ushr part and 255) }
+            // One after the other, so the later ones also color again.
+            for ((spots, color) in listOf(listOf(200 to 200) to 0x3430E2, listOf(20 to 20, 490 to 20) to 0x3CD6A8, listOf(400 to 435) to 0, listOf(200 to 200) to 0xDE7A26, listOf(500 to 500, 430 to 100) to 0xC8AAFF)) {
+                fun at(tile: Int, y: Int) = (tile / 2 * TILE + y) * size + tile % 2 * TILE
+                fun read(tile: Int, into: IntArray) = true.also { for (y in 0 until TILE) page.copyInto(into, y * TILE, at(tile, y), at(tile, y) + TILE) }
+                val fill = FreeFill(size, size, ::read).apply { spots.forEach { (x, y) -> add(x, y) } }
+                val solid = 255 shl 24 or color
+                val pixels = IntArray(TILE * TILE)
+                for (tile in 0 until 4) {
+                    read(tile, pixels)
+                    if (fill.paintEdges(tile, pixels, solid)) for (y in 0 until TILE) pixels.copyInto(page, at(tile, y), y * TILE, y * TILE + TILE)
+                }
+                fill.inside.forEach { x, y -> page[y * size + x] = solid }
+                page.forEach(::add)
+            }
             return "%08x".format(crc.value)
         }
     }

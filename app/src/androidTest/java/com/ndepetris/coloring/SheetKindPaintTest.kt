@@ -9,6 +9,7 @@ import com.ndepetris.coloring.core.Action
 import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.SheetKind
 import java.util.Random
+import java.util.concurrent.Executors
 import java.util.zip.CRC32
 import kotlin.math.PI
 import kotlin.math.abs
@@ -196,6 +197,83 @@ class SheetKindPaintTest {
         }
     }
 
+    /**
+     * How many pixels of an outline look different, and how many it has. Everywhere else both pages must be the same.
+     * This stays apart from the drawing: on the Android 9 emulator, positions kept during such a long loop turned into 0.
+     */
+    private fun compareOutlines(untouched: Bitmap, expected: Bitmap, found: Bitmap): Pair<Int, Int> {
+        var edge = 0
+        var different = 0
+        for (y in 0 until SIZE) for (x in 0 until SIZE) {
+            if (untouched.getPixel(x, y) == Color.WHITE) { // Not a part of the outline.
+                assertEquals("$x $y", expected.getPixel(x, y), found.getPixel(x, y))
+            } else {
+                edge++
+                if (off(expected.getPixel(x, y), found.getPixel(x, y)) > 64) different++
+            }
+        }
+        return different to edge
+    }
+
+    /** The outline itself, pixel by pixel: coloring again must leave no more of the old color there than a first fill does. */
+    @Test
+    fun coloringAgainLeavesNoOldColorInTheOutline() {
+        val center = SIZE / 2f
+        fun shape(tool: Tool, color: Int, size: Int, kind: SheetKind) = painting(kind).apply {
+            val x = if (kind == SheetKind.BLANK) center else 560f
+            draw(tool, *Array(42) { x + 90 * cos(it * PI / 20).toFloat() to center + 90 * sin(it * PI / 20).toFloat() }, color = color, size = size)
+        }
+        val outlines = listOf(Tool.PENCIL, Tool.BRUSH).flatMap { tool -> listOf(Triple(tool, 0, "Black"), Triple(tool, 1, "Yellow"), Triple(tool, 2, "Blue")) }
+        fun color(name: String) = COLORS.single { it.first == name }.second
+        for ((tool, size, name) in outlines) for (kind in if (size == 1) listOf(SheetKind.BLANK, SheetKind.KALEIDOSCOPE) else listOf(SheetKind.BLANK)) {
+            val x = if (kind == SheetKind.BLANK) center else 560f
+            fun filled(vararg colors: String) = shape(tool, color(name), size, kind).apply { for (color in colors) fill(x, center, color(color), Pattern.SOLID) }.look()
+            val untouched = shape(tool, color(name), size, kind).look()
+            val once = filled("Lime")
+            for (colors in listOf(arrayOf("Red", "Lime"), arrayOf("Navy", "Lime"), arrayOf("Red", "Navy", "Pink", "Lime"))) {
+                val again = filled(*colors)
+                val (different, edge) = compareOutlines(untouched, once, again)
+                Log.i("KINDS", "$kind $tool $name ${colors.toList()}: $different of $edge outline pixels differ")
+                assertTrue("$kind $tool $name ${colors.toList()}: $different of $edge", different <= edge / 200)
+            }
+        }
+    }
+
+    @Test
+    fun coloringAgainLeavesTheShapeNextToItAlone() {
+        val painting = painting(SheetKind.BLANK)
+        painting.draw(Tool.PENCIL, 100f to 100f, 600f to 100f, 600f to 500f, 100f to 500f, 100f to 100f, color = Color.BLACK, size = 0)
+        painting.draw(Tool.PENCIL, 350f to 100f, 350f to 500f, color = Color.BLACK, size = 0)
+        val orange = COLORS[1].second
+        painting.fill(200f, 300f, Color.RED, Pattern.SOLID)
+        painting.fill(500f, 300f, orange, Pattern.SOLID)
+        val before = painting.look()
+        painting.fill(200f, 300f, Color.GREEN, Pattern.SOLID)
+        val after = painting.look()
+        for (y in 120..480) {
+            assertEquals(Color.GREEN, after.getPixel(330, y))
+            for (x in 362..580) assertEquals("$x $y", before.getPixel(x, y), after.getPixel(x, y))
+        }
+        painting.undo()
+        assertTrue(before.sameAs(painting.look()))
+    }
+
+    /** A photo, a replay and the canvas can all paint at the same time. */
+    @Test
+    fun paintingsOnSeveralThreadsDontDisturbEachOther() {
+        fun color(seed: Int): String {
+            val random = Random(seed.toLong())
+            val painting = painting(SheetKind.BLANK, undoBytes = 0)
+            repeat(6) { i -> painting.draw(Tool.BRUSH, *Array(8) { random.nextInt(SIZE).toFloat() to random.nextInt(SIZE).toFloat() }, color = Color.RED, size = (seed + i) % 4) }
+            return painting.pixels()
+        }
+        val alone = List(3, ::color)
+        val threads = Executors.newFixedThreadPool(3)
+        val together = List(3) { seed -> threads.submit<String> { color(seed) } }.map { it.get() }
+        threads.shutdown()
+        assertEquals(alone, together)
+    }
+
     @Test
     fun aFillOnCopiesColorsEachShapeOnceAndSharedOnesToo() {
         val painting = painting(SheetKind.KALEIDOSCOPE)
@@ -286,17 +364,17 @@ class SheetKindPaintTest {
             BLANK MARKER cd09b6a8
             BLANK BRUSH 4ed2d907
             BLANK PATTERN 6e1f19ba
-            BLANK all b2c4b231
+            BLANK all b1ceb087
             MIRROR PENCIL 73ab66a6
             MIRROR MARKER 8c7365d1
             MIRROR BRUSH 96f28a22
             MIRROR PATTERN 0ef6afb9
-            MIRROR all 20e924f5
+            MIRROR all f6bda9ef
             KALEIDOSCOPE PENCIL 8798a62e
             KALEIDOSCOPE MARKER 145c563d
             KALEIDOSCOPE BRUSH d1ba833c
             KALEIDOSCOPE PATTERN d293df3c
-            KALEIDOSCOPE all 16cca45f
+            KALEIDOSCOPE all 555fca83
             RAINBOW_SCRATCH SCRATCH fa8b687c
             RAINBOW_SCRATCH all 807b392f
             SUNSET_SCRATCH SCRATCH 306a9e5e

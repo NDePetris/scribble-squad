@@ -97,6 +97,8 @@ internal class PaintLayer(pageWidth: Int, pageHeight: Int) {
         return true
     }
 
+    fun write(tile: Int, pixels: IntArray) = getOrMake(tile).bitmap.copyPixelsFromBuffer(IntBuffer.wrap(pixels))
+
     /** The exact pixels of a tile, or null if it is empty. */
     fun copy(tile: Int): ByteArray? = tiles[tile]?.let {
         ByteArray(TILE_BYTES).also { pixels -> it.bitmap.copyPixelsToBuffer(ByteBuffer.wrap(pixels)) }

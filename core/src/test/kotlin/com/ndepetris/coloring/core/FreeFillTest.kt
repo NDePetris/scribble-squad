@@ -136,6 +136,40 @@ class FreeFillTest {
     }
 
     @Test
+    fun aSecondColorTakesThePlaceOfTheFirstInTheEdges() {
+        fun page() = TestPage(256, 256).apply { // A black line whose left half gets more solid, step by step.
+            for (y in 0 until 256) for (x in 100 until 140) pixels[y * width + x] = minOf(255, (x - 99) * 12) shl 24
+        }
+        fun TestPage.color(color: Int) = apply {
+            val fill = fill(20 to 20)
+            fill.paintEdges(0, pixels, color)
+            fill.inside.forEach { x, y -> pixels[y * width + x] = color }
+        }
+        val red = 0xFF3430E2.toInt()
+        val lime = 0xFF3CD6A8.toInt()
+        val once = page().color(lime)
+        val again = page().color(red).color(lime)
+        for (x in 0 until 140) for (part in 0..24 step 8) {
+            val expected = once.pixels[100 * 256 + x] ushr part and 255
+            val found = again.pixels[100 * 256 + x] ushr part and 255
+            assertTrue(abs(expected - found) <= 30, "$x: $found instead of $expected")
+        }
+        assertEquals(0, again.pixels[100 * 256 + 200], "nothing on the other side")
+        // What the first color left can be exchanged again and again.
+        val more = page().color(red).color(lime).color(red).color(lime)
+        for (x in 0 until 140) assertTrue(abs((again.pixels[100 * 256 + x] and 255) - (more.pixels[100 * 256 + x] and 255)) <= 6)
+    }
+
+    @Test
+    fun coloringAgainLeavesBlankPaperBesideItAlone() {
+        val page = TestPage(256, 256).apply { paint(red = 226, green = 48, blue = 52) { x, _ -> x < 100 } } // As if the rest was erased.
+        val fill = page.fill(20 to 20)
+        assertEquals(100 * 256, fill.inside.count())
+        assertFalse(fill.paintEdges(0, page.pixels, 0xFF3CD6A8.toInt()))
+        assertTrue((0 until 256).all { y -> (100 until 256).all { x -> page.pixels[y * 256 + x] == 0 } })
+    }
+
+    @Test
     fun spotsSeeThePageAsItWasAndCountOnce() {
         val page = ring()
         val both = page.fill(300 to 300, 310 to 310, 5 to 5)
@@ -153,5 +187,5 @@ class FreeFillTest {
 
     /** Never change this number for a released sheet: old pictures repeat their fills with it. */
     @Test
-    fun keepsItsLook() = assertEquals("fe5925b2", FreeFill.look())
+    fun keepsItsLook() = assertEquals("c4b3bc97", FreeFill.look())
 }

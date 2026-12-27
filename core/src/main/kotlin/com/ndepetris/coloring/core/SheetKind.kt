@@ -20,12 +20,27 @@ enum class SheetKind(val key: String?, val symmetry: Symmetry = Symmetry.NONE, v
     /** Nothing is printed, so the whole page is one section, and a fill goes by what the child has drawn. */
     val isOpen get() = this != LINES
 
-    /** Everything that decides how marks look on a page of this kind and size, except for the brushes themselves. */
+    /**
+     * Everything that decides how marks look on a page of this kind and size, except for the brushes themselves:
+     * - Where the copies of a mark go, and which are reflected.
+     * - How far apart the dots of the soft brush are, and how strong. With six copies there are half as many as usual.
+     *   Each is as strong as two ordinary ones over each other, so a stroke looks nearly the same.
+     * - Marks that build up (pencil and soft brush) are cut at the lines between wedges wherever they meet their own
+     *   copies. Each copy keeps its own wedge, so nothing gets darker there. Other marks are solid and aren't cut.
+     * - The paper, and the colors that scratching shows. These lie evenly spaced on a straight line from the page's top left
+     *   corner to its bottom right one, and stay fixed to the page.
+     * - Which pixels a fill finds, and what it does to the edges around them.
+     *
+     * The numbers here are the ones that painting uses. SheetKindPaintTest compares the pixels they lead to.
+     */
     fun contract(width: Int, height: Int): String {
         val places = symmetry.copies.joinToString(" ") { "${it.xx},${it.xy},${it.yx},${it.yy}" }
         val colors = reveal?.colors?.joinToString(" ") { "%08x".format(it) }
-        val fill = if (reveal == null) FreeFill.look() else null
-        return "$key $width $height, copies $places, paper ${"%08x".format(paper)}, reveal $colors, fill $fill"
+        val scratch = if (colors == null) "none" else "$colors evenly from 0,0 to $width,$height"
+        val fill = if (reveal == null) FreeFill.look() else "none"
+        val softBrush = if (symmetry.isSparse) "every ${Symmetry.SPARSE_STEP} dots at ${Symmetry.SPARSE_ALPHA}" else "as usual"
+        val cuts = symmetry.wedges.joinToString(" ") { "${it.from.first},${it.from.second}" }.ifEmpty { "none" }
+        return "$key $width $height, copies $places, soft brush $softBrush, building marks cut at $cuts, paper ${"%08x".format(paper)}, scratch $scratch, fill $fill"
     }
 
     companion object {
@@ -56,6 +71,9 @@ class Symmetry private constructor(val copies: List<Placement>, val wedges: List
     /** A part of the page between two lines from the middle. Each of the three is a direction, as x and y. */
     class Wedge(val from: Pair<Float, Float>, val middle: Pair<Float, Float>, val to: Pair<Float, Float>)
 
+    /** Six soft strokes at once are a lot of work, so there the brush leaves dots out and the others are stronger. */
+    val isSparse get() = copies.size > 2
+
     /** The wedge that a spot is in. */
     fun wedgeOf(x: Float, y: Float): Int = wedges.indices.maxByOrNull { wedges[it].middle.let { (middleX, middleY) -> x * middleX + y * middleY } } ?: 0
 
@@ -70,6 +88,11 @@ class Symmetry private constructor(val copies: List<Placement>, val wedges: List
     }
 
     companion object {
+        /** Only one of this many dots of the soft brush is painted. */
+        const val SPARSE_STEP = 2
+
+        /** The opacity of such a dot. It covers as much as two ordinary ones, which have 60. */
+        const val SPARSE_ALPHA = 106
         private const val HALF_ROOT_3 = 0.8660254f
         private val UP = 0f to -1f
         private val DOWN = 0f to 1f

@@ -28,7 +28,7 @@ The full version adds three ways to bring in sheets on the tablet itself, more k
 
 **Defaults, open to change**
 
-- Computer-made packs are the v1 way to add sheets, and they ship inside app updates. The other three ways need a cleanup screen on the tablet and depend on what a child profile allows.
+- Computer-made packs ship inside app updates. Parents can also add sheets of their own on the tablet, as far as a child profile allows it.
 - Art mode and fill mode share one screen. Fill is a tool in the tray, so a child can fill the sky and then draw on it with a pencil.
 - Stay-inside starts on, and one tap turns it off.
 - Lines on top starts on, and each picture remembers its own setting.
@@ -64,7 +64,7 @@ V1 has six screens, and a child should reach a sheet they can color in two taps 
 | Coloring | The sheet, a quiet bar with Home, Inside, Lines, Undo, Redo and Hide, the squad of tools, and one shelf with what the chosen tool needs | In portrait the bar is above the sheet and the tools are below it. In landscape they are at the left and right, where a sheet leaves room. All colors, patterns, stickers and sizes open as a grid over the sheet, so the sheet never changes its size. A touch beside a grid only closes it, and so does Back. Back also cancels Pick before it leaves the sheet. One tap hides all controls, and Show is where Hide was. Hiding or showing them never paints |
 | My Pictures | Every picture, newest first, or all pictures of one sheet | Each picture offers Color, Play, Save to Photos and Trash |
 | Replay | The picture redrawing itself | Plays full screen, then offers Play Again and Done |
-| Parent area | Hide packs, trash, storage used, pictures whose pack is missing, and the tablet test until the trial is over | Opens with a two-second hold on the gear, then a 4-digit PIN set on first use. Closes when the app goes to the background |
+| Parent area | Add sheets, hide packs, trash, storage used, pictures whose pack is missing, and the tablet test until the trial is over | Opens with a two-second hold on the gear, then a 4-digit PIN set on first use. Closes when the app goes to the background, except for the tablet's file picker while the parent chooses a file |
 
 Rules for every screen:
 
@@ -174,6 +174,32 @@ Rules that protect finished work:
 - If a damaged pack gets into the app all the same, only its own sheets are missing.
 - An app update never touches saved pictures.
 - Every build gets a higher version number, because Amazon [does not deliver an update without one](https://developer.amazon.com/docs/app-submission/understanding-submission).
+
+### Sheets that parents add
+
+In the parent area, a parent picks a PNG, JPG, WebP, HEIC or PDF file, frames the page, checks its sections, names it and adds it. It then is in **My Sheets**, the first of the coloring packs, and works like any other sheet. All of this stays on the tablet: if the app is uninstalled or its data is cleared, these sheets are lost with the pictures.
+
+- **The section finder is the same as the pack tool's.** Its results must never change, because people have approved sheets that it made. `SameResultTest` guards that, and that the largest page needs less than 80 MB. The app doesn't ask Android for a large heap.
+- **What the parent sees is what is saved.** The review shows the page at its final size, never a smaller one, because that has other sections. After a change of the settings, Add is off until the page fits them again.
+- The parent can switch between the original and the tinted sections, zoom, tap a section to see how far it goes, find more or fewer lines, close more or fewer gaps, and reset both. There are no tools for repairing lines.
+- Files are read on their own thread, one at a time, never on the saving thread. What is really in a file counts, not its name. The most is 50 MB and 50 megapixels. Big pictures are made smaller while they are read, and a PDF is drawn one page at a time.
+- The app works on a copy of the file. It is deleted when the sheet is added, when the parent throws it away, or after a day. Until then the parent can go on with it.
+- The parent area stays open for the answer of the file picker, but for nothing else, and for ten minutes at most. If somebody starts the app anew, or Android has closed it, the PIN comes first.
+
+**Files**
+
+Each sheet is one folder in `my-sheets`, named with a random ID. There is no list of them that could be lost.
+
+- `sheet.properties` has the format, sizes, date and checksums. `lines.gz`, `sections.gz` and `thumb.gz` hold one number per pixel, like the files of a pack. None of the four ever changes. Changed art is a new sheet.
+- `about.properties` has the name and whether children see the sheet. If it is lost, the sheet is still there.
+- A sheet is written to a folder with another name, read back, and renamed in one step. What a crash leaves behind is removed at the next start.
+- Reading unpacks no more than the page needs and compares the checksums. A sheet that can't be read is left out, but its files and pictures stay.
+- No built-in pack can be called `my-sheets`. The app and the pack tool refuse it.
+
+**Hiding and deleting**
+
+- A hidden sheet can't be started, but its pictures can still be opened, replayed, saved to photos and restored.
+- A sheet can be deleted only while no picture uses it: none that is open, still being saved, in a gallery or in the trash. The app looks right before deleting, on the thread that saves pictures. If any picture's files can't be read, it deletes nothing, because that picture might need the sheet.
 
 ### The Art Studio
 
@@ -323,7 +349,7 @@ Five releases lead to the full version, and each one is useful alone. The family
 
 | Release | Adds | Needs first |
 | --- | --- | --- |
-| 1.1 Add on the tablet | File picker, direct image or PDF link, photo of a paper page, cleanup screen | Tablet check shows the picker and camera work in a child profile |
+| 1.1 Add on the tablet | File picker and cleanup screen, then direct image or PDF link and photo of a paper page | Tablet check shows the picker and camera work in a child profile, and that the section finder has enough memory |
 | 1.2 More tools | Stamps and stickers, glitter, more patterns, color mixer, eyedropper | Nothing beyond v1 |
 | 1.3 More kinds of art | The Art Studio: blank canvas, mirror and kaleidoscope, scratch art | Nothing beyond v1 |
 | 1.4 Getting art out | Print, send to a home computer, backup and restore, replay as video | A place on the home network to receive files |
@@ -331,7 +357,6 @@ Five releases lead to the full version, and each one is useful alone. The family
 
 **How the bigger features work**
 
-- **Cleanup screen:** It offers crop, rotate, line darkness and gap bridging, with every section tinted live. The parent then names the sheet and picks a pack. It uses the same `core` code as the pack tool.
 - **Paper page:** The parent drags four corners onto the page. The app straightens it, then runs the normal processing.
 - **Links:** In 1.1 the link must point straight to an image or PDF of 20 MB or less. In 2.0, a web page link shows its large images to choose from. Links are always behind the PIN.
 - **Pack downloads:** Add these only if app updates become a chore. Each pack becomes one zip in a private web folder, listed in a catalog with its version, size and SHA-256 checksum. The app downloads to a temporary folder, checks the file, rejects paths outside the pack, then moves it into place.

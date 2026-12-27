@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
+import com.ndepetris.coloring.core.ImportedSheets
 import com.ndepetris.coloring.core.PictureStore
 import com.ndepetris.coloring.core.PictureStore.Deleted
 
@@ -124,11 +125,27 @@ class ParentScreen(main: MainActivity) : Screen(main) {
         removeAllViews()
         if (found.withoutSheet.isNotEmpty()) {
             title("Pictures without a sheet")
-            val packs = found.withoutSheet.map { it.info.sheet.id.substringBefore('/') }.distinct().joinToString()
-            text("${pictures(found.withoutSheet.size)} can't be shown, because this version of the app doesn't have the pack: $packs. Nothing is lost. They come back with a version that has it.")
+            val (own, others) = found.withoutSheet.map { it.info.sheet.id.substringBefore('/') }.partition { it == ImportedSheets.PACK }
+            if (others.isNotEmpty()) text("${pictures(others.size)} can't be shown, because this version of the app doesn't have the pack: ${others.distinct().joinToString()}. Nothing is lost. They come back with a version that has it.")
+            if (own.isNotEmpty()) text("${pictures(own.size)} can't be shown, because a sheet that you added can't be read. The files of both are kept.")
+        }
+        title("My Sheets")
+        text("Add coloring pages of your own. They are only on this tablet. If the app is uninstalled or its data is cleared, they are gone, like the pictures.")
+        if (main.stage.isWaiting) {
+            addView(main.row(
+                main.button("Go On Adding", R.drawable.ic_plus, SUN) { main.show(FrameScreen(main)) },
+                main.button("Throw Away", R.drawable.ic_trash) { MainActivity.importThread.execute { main.stage.clear(); main.runOnUiThread(::refresh) } },
+            ), WRAP, WRAP)
+            text("A sheet isn't finished yet.")
+        } else {
+            addView(main.button("Add a File", R.drawable.ic_plus, SUN) { main.picker.pick() }, WRAP, WRAP)
+        }
+        if (main.catalog.imported.isNotEmpty()) {
+            space()
+            addView(main.button("Change My Sheets", R.drawable.ic_pictures) { main.show(MySheetsScreen(main)) }, WRAP, WRAP)
         }
         title("Packs")
-        for (pack in main.packs.filter { !it.isRetired }) {
+        for (pack in main.packs.filter { !it.isRetired && it.id != ImportedSheets.PACK }) {
             switch(pack.title, pack.id !in settings.hiddenPacks) { isOn ->
                 settings.hiddenPacks = if (isOn) settings.hiddenPacks - pack.id else settings.hiddenPacks + pack.id
             }
@@ -149,6 +166,7 @@ class ParentScreen(main: MainActivity) : Screen(main) {
         addView(main.button("Tablet check", R.drawable.ic_show) { main.startActivity(Intent(main, CheckActivity::class.java)) }, WRAP, WRAP)
     }
 
+    private fun space() = content.addView(View(main), MATCH, main.dp(10))
     private fun title(text: String) = content.addView(main.words(text, 20f).apply { setPadding(0, dp(20), 0, dp(6)) })
     private fun text(text: String) = content.addView(main.words(text, 16f, heavy = false).apply { setPadding(0, 0, 0, dp(8)) })
 

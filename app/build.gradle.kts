@@ -18,8 +18,8 @@ android {
         applicationId = "com.ndepetris.coloring" // Never change: a new ID loses saved pictures.
         minSdk = 28 // Fire OS 7
         targetSdk = 30 // Fire OS 8
-        versionCode = 16 // Raise for every upload, or Amazon won't deliver it.
-        versionName = "0.0.16"
+        versionCode = 17 // Raise for every upload, or Amazon won't deliver it.
+        versionName = "0.0.17"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

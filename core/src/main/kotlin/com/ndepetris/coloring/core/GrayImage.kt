@@ -6,14 +6,21 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Brightness from 0 (black) to 255 (white), row by row. */
-class GrayImage(val width: Int, val height: Int, val pixels: IntArray) {
+/** Brightness from 0 (black) to 255 (white), row by row. One byte per pixel, because a tablet has little memory. */
+class GrayImage(val width: Int, val height: Int, val pixels: ByteArray) {
     init {
         require(width > 0 && height > 0 && pixels.size == width * height) { "bad image size $width x $height" }
     }
 
+    /** The brightness of the pixel at [i], from 0 to 255. */
+    operator fun get(i: Int): Int = pixels[i].toInt() and 255
+    operator fun set(i: Int, gray: Int) {
+        pixels[i] = gray.toByte()
+    }
+
     fun crop(left: Int, top: Int, newWidth: Int, newHeight: Int): GrayImage {
-        val out = IntArray(newWidth * newHeight)
+        if (newWidth == width && newHeight == height) return this
+        val out = ByteArray(newWidth * newHeight)
         for (y in 0 until newHeight) pixels.copyInto(out, y * newWidth, (top + y) * width + left, (top + y) * width + left + newWidth)
         return GrayImage(newWidth, newHeight, out)
     }
@@ -25,8 +32,8 @@ class GrayImage(val width: Int, val height: Int, val pixels: IntArray) {
         else -> this
     }
 
-    private inline fun remap(newWidth: Int, newHeight: Int, from: (x: Int, y: Int) -> Int): GrayImage {
-        val out = IntArray(newWidth * newHeight)
+    private inline fun remap(newWidth: Int, newHeight: Int, from: (x: Int, y: Int) -> Byte): GrayImage {
+        val out = ByteArray(newWidth * newHeight)
         for (y in 0 until newHeight) for (x in 0 until newWidth) out[y * newWidth + x] = from(x, y)
         return GrayImage(newWidth, newHeight, out)
     }
@@ -39,23 +46,31 @@ class GrayImage(val width: Int, val height: Int, val pixels: IntArray) {
         if (newWidth == width && newHeight == height) return this
         val columns = weights(width, newWidth)
         val rows = weights(height, newHeight)
-        val half = FloatArray(newWidth * height)
-        for (y in 0 until height) for (x in 0 until newWidth) {
-            val c = columns[x]
-            var sum = 0f
-            for (i in c.values.indices) sum += pixels[y * width + c.start + i] * c.values[i]
-            half[y * newWidth + x] = sum
-        }
-        val out = IntArray(newWidth * newHeight)
+        // Only the rows that the next new row needs are held, each already at its new width.
+        val held = rows.maxOf { it.values.size }
+        val narrowed = Array(held) { FloatArray(newWidth) }
+        var ready = 0
+        val out = ByteArray(newWidth * newHeight)
         for (y in 0 until newHeight) {
             val r = rows[y]
+            ready = max(ready, r.start)
+            while (ready < r.start + r.values.size) narrow(ready, columns, narrowed[ready++ % held])
             for (x in 0 until newWidth) {
                 var sum = 0f
-                for (i in r.values.indices) sum += half[(r.start + i) * newWidth + x] * r.values[i]
-                out[y * newWidth + x] = sum.roundToInt().coerceIn(0, 255)
+                for (i in r.values.indices) sum += narrowed[(r.start + i) % held][x] * r.values[i]
+                out[y * newWidth + x] = sum.roundToInt().coerceIn(0, 255).toByte()
             }
         }
         return GrayImage(newWidth, newHeight, out)
+    }
+
+    private fun narrow(y: Int, columns: List<Weights>, to: FloatArray) {
+        for (x in to.indices) {
+            val c = columns[x]
+            var sum = 0f
+            for (i in c.values.indices) sum += this[y * width + c.start + i] * c.values[i]
+            to[x] = sum
+        }
     }
 
     private class Weights(val start: Int, val values: FloatArray)
@@ -80,11 +95,11 @@ class GrayImage(val width: Int, val height: Int, val pixels: IntArray) {
         fun fromArgb(width: Int, height: Int, argb: IntArray) = GrayImage(
             width,
             height,
-            IntArray(argb.size) {
+            ByteArray(argb.size) {
                 val c = argb[it]
                 val alpha = c ushr 24
                 val gray = (299 * (c shr 16 and 255) + 587 * (c shr 8 and 255) + 114 * (c and 255) + 500) / 1000
-                (gray * alpha + 255 * (255 - alpha) + 127) / 255
+                ((gray * alpha + 255 * (255 - alpha) + 127) / 255).toByte()
             },
         )
     }

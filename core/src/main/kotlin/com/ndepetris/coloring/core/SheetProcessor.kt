@@ -31,7 +31,12 @@ class ColorablePage(
     private fun percent(share: Double) = "${Math.round(share * 100)}%"
 }
 
-/** Turns a sheet into a colorable page, following the steps in SPEC.md. */
+/**
+ * Turns a sheet into a colorable page, following the steps in SPEC.md. The tablet runs it too, so it holds at most about
+ * 16 bytes per pixel at once. Anything that changes a result would change sheets that a person has approved.
+ *
+ * Whoever calls it can pass a `step`. It runs between the steps, and may throw to stop the work.
+ */
 object SheetProcessor {
     const val LONG_EDGE = 2048
     const val SMALLEST_SECTION = 200
@@ -48,8 +53,8 @@ object SheetProcessor {
     /** Black thicker than this many pixels is an area, not a line. */
     private const val SOLID_BLACK_WIDTH = 24
 
-    fun process(sheet: GrayImage, settings: SheetSettings = SheetSettings()): ColorablePage =
-        findPage(prepare(sheet, settings), settings)
+    fun process(sheet: GrayImage, settings: SheetSettings = SheetSettings(), step: () -> Unit = {}): ColorablePage =
+        findPage(prepare(sheet, settings), settings, step)
 
     /** The first steps: crop, turn, trim and scale. The result lines up with the finished page. */
     fun prepare(sheet: GrayImage, settings: SheetSettings = SheetSettings()): GrayImage {
@@ -60,27 +65,18 @@ object SheetProcessor {
     }
 
     /** The remaining steps, for a sheet that [prepare] has already cropped, trimmed and scaled. */
-    fun findPage(page: GrayImage, settings: SheetSettings = SheetSettings()): ColorablePage {
+    fun findPage(page: GrayImage, settings: SheetSettings = SheetSettings(), step: () -> Unit = {}): ColorablePage {
         val width = page.width
         val height = page.height
         val darkness = darkness(page)
+        step()
         val isLine = findLines(page, darkness, settings)
-
-        val sections = findSections(width, height, isLine, settings.gapBridge)
-        val count = sections.max()
-        check(count <= 0xFFFF) { "$count sections is more than a page can hold" }
-        val sizes = IntArray(count + 1)
-        for (s in sections) sizes[s]++
-
-        return ColorablePage(
-            width,
-            height,
-            visibleLines(width, height, darkness, isLine),
-            ShortArray(sections.size) { sections[it].toShort() },
-            count,
-            sizes.max().toDouble() / sections.size,
-            solidBlackShare(width, height, isLine),
-        )
+        step()
+        val (sections, sizes) = findSections(width, height, isLine, settings.gapBridge, step)
+        step()
+        val lines = visibleLines(width, height, darkness, isLine)
+        step()
+        return ColorablePage(width, height, lines, sections, sizes.size - 1, sizes.max().toDouble() / sections.size, solidBlackShare(width, height, isLine))
     }
 
     private fun cropAndTurn(sheet: GrayImage, settings: SheetSettings): GrayImage {
@@ -117,68 +113,75 @@ object SheetProcessor {
     }
 
     /** How much darker each pixel is than the paper around it, from 0 to 255. */
-    private fun darkness(page: GrayImage): IntArray {
-        val paper = paperBrightness(page)
-        return IntArray(page.pixels.size) {
-            val gray = page.pixels[it]
-            if (gray <= ALWAYS_INK) 255 - gray else (255 * (paper[it] - gray) / max(1f, paper[it])).toInt().coerceIn(0, 255)
+    private fun darkness(page: GrayImage): ByteArray {
+        val paper = Paper(page)
+        return ByteArray(page.pixels.size) {
+            val gray = page[it]
+            val bright = paper.at(it % page.width, it / page.width)
+            (if (gray <= ALWAYS_INK) 255 - gray else (255 * (bright - gray) / max(1f, bright)).toInt().coerceIn(0, 255)).toByte()
         }
     }
 
-    /** Paper is the bright part of each block. Blocks full of ink borrow from the brightest neighbor. */
-    private fun paperBrightness(page: GrayImage): FloatArray {
-        val columns = (page.width + PAPER_BLOCK - 1) / PAPER_BLOCK
-        val rows = (page.height + PAPER_BLOCK - 1) / PAPER_BLOCK
-        val bright = IntArray(columns * rows)
-        for (row in 0 until rows) for (column in 0 until columns) {
-            val histogram = IntArray(256)
-            var total = 0
-            for (y in row * PAPER_BLOCK until min(page.height, (row + 1) * PAPER_BLOCK)) {
-                for (x in column * PAPER_BLOCK until min(page.width, (column + 1) * PAPER_BLOCK)) {
-                    histogram[page.pixels[y * page.width + x]]++
-                    total++
+    /** How bright the paper is. It is the bright part of each block. Blocks full of ink borrow from the brightest neighbor. */
+    private class Paper(page: GrayImage) {
+        private val columns = (page.width + PAPER_BLOCK - 1) / PAPER_BLOCK
+        private val rows = (page.height + PAPER_BLOCK - 1) / PAPER_BLOCK
+        private val blocks: IntArray
+
+        init {
+            val bright = IntArray(columns * rows)
+            for (row in 0 until rows) for (column in 0 until columns) {
+                val histogram = IntArray(256)
+                var total = 0
+                for (y in row * PAPER_BLOCK until min(page.height, (row + 1) * PAPER_BLOCK)) {
+                    for (x in column * PAPER_BLOCK until min(page.width, (column + 1) * PAPER_BLOCK)) {
+                        histogram[page[y * page.width + x]]++
+                        total++
+                    }
                 }
+                var level = 255
+                var above = histogram[255]
+                while (above < total / 5) above += histogram[--level]
+                bright[row * columns + column] = level
             }
-            var level = 255
-            var above = histogram[255]
-            while (above < total / 5) above += histogram[--level]
-            bright[row * columns + column] = level
-        }
-        val blocks = IntArray(bright.size) { i ->
-            var best = 0
-            for (row in max(0, i / columns - 1)..min(rows - 1, i / columns + 1)) {
-                for (column in max(0, i % columns - 1)..min(columns - 1, i % columns + 1)) best = max(best, bright[row * columns + column])
+            blocks = IntArray(bright.size) { i ->
+                var best = 0
+                for (row in max(0, i / columns - 1)..min(rows - 1, i / columns + 1)) {
+                    for (column in max(0, i % columns - 1)..min(columns - 1, i % columns + 1)) best = max(best, bright[row * columns + column])
+                }
+                // Only borrow when this block is much darker, so a soft shadow keeps its own level.
+                if (bright[i] < best * 0.6) best else bright[i]
             }
-            // Only borrow when this block is much darker, so a soft shadow keeps its own level.
-            if (bright[i] < best * 0.6) best else bright[i]
         }
-        return FloatArray(page.pixels.size) {
-            val x = ((it % page.width + 0.5f) / PAPER_BLOCK - 0.5f).coerceIn(0f, columns - 1f)
-            val y = ((it / page.width + 0.5f) / PAPER_BLOCK - 0.5f).coerceIn(0f, rows - 1f)
+
+        /** Blends the four blocks around a pixel. */
+        fun at(column: Int, row: Int): Float {
+            val x = ((column + 0.5f) / PAPER_BLOCK - 0.5f).coerceIn(0f, columns - 1f)
+            val y = ((row + 0.5f) / PAPER_BLOCK - 0.5f).coerceIn(0f, rows - 1f)
             val x0 = x.toInt()
             val y0 = y.toInt()
             val x1 = min(columns - 1, x0 + 1)
             val y1 = min(rows - 1, y0 + 1)
             val upper = blocks[y0 * columns + x0] * (1 - (x - x0)) + blocks[y0 * columns + x1] * (x - x0)
             val lower = blocks[y1 * columns + x0] * (1 - (x - x0)) + blocks[y1 * columns + x1] * (x - x0)
-            upper * (1 - (y - y0)) + lower * (y - y0)
+            return upper * (1 - (y - y0)) + lower * (y - y0)
         }
     }
 
     private fun findLines(
         page: GrayImage,
-        darkness: IntArray,
+        darkness: ByteArray,
         settings: SheetSettings,
         speckSize: Int = settings.speckSize,
     ): BooleanArray {
         val strong = 255 * settings.lineDarkness / 100
         val faint = max(1, strong * 3 / 10)
         val marks = findAreas(page.width, page.height, corners = true) {
-            darkness[it] >= strong || isHairline(page.width, page.height, darkness, it, faint)
+            darkness[it].toInt() and 255 >= strong || isHairline(page.width, page.height, darkness, it, faint)
         }
         // A faint stretch only counts where it continues a proper line.
         val hasStrong = BooleanArray(marks.count + 1)
-        for (i in darkness.indices) if (darkness[i] >= strong) hasStrong[marks.labels[i]] = true
+        for (i in darkness.indices) if (darkness[i].toInt() and 255 >= strong) hasStrong[marks.labels[i]] = true
         return BooleanArray(darkness.size) {
             val mark = marks.labels[it]
             mark != 0 && hasStrong[mark] && marks.sizes[mark] >= speckSize
@@ -186,24 +189,48 @@ object SheetProcessor {
     }
 
     /** True if this pixel is darker than both sides of it, which soft shading and the edges of lines are not. */
-    private fun isHairline(width: Int, height: Int, darkness: IntArray, i: Int, faint: Int): Boolean {
-        val here = darkness[i]
+    private fun isHairline(width: Int, height: Int, darkness: ByteArray, i: Int, faint: Int): Boolean {
+        val here = darkness[i].toInt() and 255
         if (here < faint) return false
         val x = i % width
         val y = i / width
         if (x < 4 || y < 4 || x >= width - 4 || y >= height - 4) return false
-        fun standsOut(step: Int) = here - max(darkness[i - step], darkness[i + step]) >= faint
+        fun standsOut(step: Int) = here - max(darkness[i - step].toInt() and 255, darkness[i + step].toInt() and 255) >= faint
         return standsOut(4) || standsOut(4 * width) || standsOut(3 * width + 3) || standsOut(3 * width - 3)
     }
 
-    private fun findSections(width: Int, height: Int, isLine: BooleanArray, gapBridge: Int): IntArray {
+    /** The section of every pixel, and the size of each section. Nothing has the number 0. */
+    private fun findSections(width: Int, height: Int, isLine: BooleanArray, gapBridge: Int, step: () -> Unit): Pair<ShortArray, IntArray> {
+        val sections = separate(width, height, isLine, gapBridge, step)
+        val sizes = IntArray(sections.max() + 1)
+        for (s in sections) sizes[s]++
+        for (i in sections.indices) if (sizes[sections[i]] < SMALLEST_SECTION) sections[i] = 0
+        spread(width, height, sections) { !isLine[it] }
+        step()
+        fillRest(width, height, sections)
+        return renumber(sections)
+    }
+
+    /** Closes the gaps and finds the areas. Pixels of lines, and of what is too small, may still have none. */
+    private fun separate(width: Int, height: Int, isLine: BooleanArray, gapBridge: Int, step: () -> Unit): IntArray {
         // Thicken the lines by half the gap from both sides, so gaps up to that width close.
-        val toLine = nearestMarked(width, height) { isLine[it] }.squaredDistance
+        val toLine = distanceToMarked(width, height) { isLine[it] }
+        step()
         val sections = findAreas(width, height, corners = false) {
             !isLine[it] && 4.0 * toLine[it] > gapBridge.toDouble() * gapBridge
         }.labels
+        step()
+        addVanished(width, height, isLine, sections)
+        step()
+        // Grow back to the real lines, then drop what is too small to tap and let its neighbors fill in.
+        spread(width, height, sections) { !isLine[it] }
+        step()
+        rejoinSlivers(width, sections, toLine, gapBridge)
+        return sections
+    }
 
-        // A small shape can vanish under thick lines. If it is closed anyway, it is still a section.
+    /** A small shape can vanish under thick lines. If it is closed anyway, it is still a section. */
+    private fun addVanished(width: Int, height: Int, isLine: BooleanArray, sections: IntArray) {
         val enclosed = findAreas(width, height, corners = false) { !isLine[it] }
         val survives = BooleanArray(enclosed.count + 1)
         for (i in sections.indices) if (sections[i] != 0) survives[enclosed.labels[i]] = true
@@ -212,18 +239,13 @@ object SheetProcessor {
             val area = enclosed.labels[i]
             if (area != 0 && !survives[area] && enclosed.sizes[area] >= SMALLEST_SECTION) sections[i] = firstNew + area
         }
+    }
 
-        // Grow back to the real lines, then drop what is too small to tap and let its neighbors fill in.
-        spread(width, height, sections) { !isLine[it] }
-        rejoinSlivers(width, sections, toLine, gapBridge)
-        val sizes = IntArray(sections.max() + 1)
-        for (s in sections) sizes[s]++
-        for (i in sections.indices) if (sizes[sections[i]] < SMALLEST_SECTION) sections[i] = 0
-        spread(width, height, sections) { !isLine[it] }
-
-        val nearest = nearestMarked(width, height) { sections[it] != 0 }.index
-        val everywhere = IntArray(sections.size) { if (nearest[it] < 0) 1 else sections[nearest[it]] }
-        return renumber(everywhere)
+    /** Gives every pixel without a section the nearest one. */
+    private fun fillRest(width: Int, height: Int, sections: IntArray) {
+        val nearest = nearestMarked(width, height) { sections[it] != 0 }
+        // A pixel that has a section is its own nearest, so those never change on the way.
+        for (i in sections.indices) sections[i] = if (nearest[i] < 0) 1 else sections[nearest[i]]
     }
 
     /**
@@ -262,29 +284,43 @@ object SheetProcessor {
         for (i in sections.indices) sections[i] = find(sections[i])
     }
 
-    /** Numbers sections from 1 in reading order, with no gaps. */
-    private fun renumber(sections: IntArray): IntArray {
+    /** Numbers sections from 1 in reading order, with no gaps. Also returns their sizes. */
+    private fun renumber(sections: IntArray): Pair<ShortArray, IntArray> {
         val numbers = IntArray(sections.max() + 1)
-        var next = 1
-        return IntArray(sections.size) {
+        val sizes = IntArray(numbers.size + 1)
+        var count = 0
+        val numbered = ShortArray(sections.size) {
             val s = sections[it]
-            if (numbers[s] == 0) numbers[s] = next++
-            numbers[s]
+            if (numbers[s] == 0) numbers[s] = ++count
+            sizes[numbers[s]]++
+            numbers[s].toShort()
         }
+        check(count <= 0xFFFF) { "$count sections is more than a page can hold" }
+        return numbered to sizes.copyOf(count + 1)
     }
 
     /** The lines a child sees: soft edges stay, but paper texture and removed specks go. */
-    private fun visibleLines(width: Int, height: Int, darkness: IntArray, isLine: BooleanArray): ByteArray {
-        val toLine = nearestMarked(width, height) { isLine[it] }.squaredDistance
+    private fun visibleLines(width: Int, height: Int, darkness: ByteArray, isLine: BooleanArray): ByteArray {
+        val toLine = distanceToMarked(width, height) { isLine[it] }
         return ByteArray(darkness.size) {
-            if (toLine[it] > 9) 0 else ((darkness[it] - 10) * 255 / 200).coerceIn(0, 255).toByte()
+            if (toLine[it] > 9) 0 else (((darkness[it].toInt() and 255) - 10) * 255 / 200).coerceIn(0, 255).toByte()
         }
     }
 
     private fun solidBlackShare(width: Int, height: Int, isLine: BooleanArray): Double {
         val radius = SOLID_BLACK_WIDTH / 2
-        val toPaper = nearestMarked(width, height) { !isLine[it] }.squaredDistance
-        val toCore = nearestMarked(width, height) { toPaper[it] > radius * radius }.squaredDistance
+        val toCore = coreOf(width, height, isLine, radius)
         return toCore.count { it <= radius * radius }.toDouble() / isLine.size
+    }
+
+    /** How far each pixel is from black that has more than [radius] of black on all sides. */
+    private fun coreOf(width: Int, height: Int, isLine: BooleanArray, radius: Int): IntArray {
+        val isCore = isCore(width, height, isLine, radius)
+        return distanceToMarked(width, height) { isCore[it] }
+    }
+
+    private fun isCore(width: Int, height: Int, isLine: BooleanArray, radius: Int): BooleanArray {
+        val toPaper = distanceToMarked(width, height) { !isLine[it] }
+        return BooleanArray(toPaper.size) { toPaper[it] > radius * radius }
     }
 }

@@ -82,7 +82,7 @@ private fun png(page: ColorablePage, argb: (Int) -> Int): String {
 
 private fun jpg(gray: GrayImage): String {
     val image = BufferedImage(gray.width, gray.height, BufferedImage.TYPE_BYTE_GRAY)
-    image.raster.setPixels(0, 0, gray.width, gray.height, gray.pixels)
+    image.raster.setDataElements(0, 0, gray.width, gray.height, gray.pixels)
     return dataUrl(image, "jpeg")
 }
 

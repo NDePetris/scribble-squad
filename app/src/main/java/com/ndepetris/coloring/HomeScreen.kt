@@ -40,7 +40,7 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         shownPacks = main.visiblePacks
         val latest = pictures.firstOrNull()
         if (latest == null) addView(welcome()) else addView(keepColoring(latest))
-        if (latest == null || !isWide) addView(newThings(screenWidthDp - 36, isBeside = false))
+        if (latest == null || !fitsBeside) addView(newThings(screenWidthDp - 36))
         if (pictures.size > 1) {
             addTitle("Saved pictures")
             addView(shelf(pictures.drop(1).take(MOST_RECENT).map(::pictureCard)))
@@ -50,12 +50,19 @@ class HomeScreen(main: MainActivity) : Screen(main) {
     private val isWide get() = main.isWide
     private val screenWidthDp get() = main.resources.configuration.screenWidthDp
 
+    /** How wide the last picture is, in pixels. */
+    private val latestWidth get() = content.resources.displayMetrics.run { minOf((widthPixels * 0.4).toInt(), (heightPixels * 0.44).toInt()) }
+
+    /** What is left beside the last picture and its buttons. */
+    private val besideDp get() = screenWidthDp - 36 - (latestWidth / content.resources.displayMetrics.density).toInt() - BUTTONS_DP - BESIDE_DP
+    private val fitsBeside get() = isWide && Art.values().all { labelFits(it, besideDp / 2 - CARD_EDGES_DP, 16f) }
+
     /** Everything that a child can start. */
-    private fun newThings(widthDp: Int, isBeside: Boolean) = LinearLayout(main).apply {
+    private fun newThings(widthDp: Int) = LinearLayout(main).apply {
         orientation = LinearLayout.VERTICAL
         clipToPadding = false
         val (art, packs) = main.visiblePacks.partition { it.isArt }
-        if (art.isNotEmpty()) addView(artStudio(art.flatMap { it.pages }, widthDp, isBeside))
+        if (art.isNotEmpty()) addView(artStudio(art.flatMap { it.pages }, widthDp))
         if (packs.isNotEmpty()) {
             addTitle("Coloring packs")
             addView(shelf(packs.map(::packCard)))
@@ -90,7 +97,6 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         val page = main.pages.getValue(latest.info.sheet.id)
         val open = { main.open(page) { open(latest, it) } }
         val preview = PreviewView(main).also { main.previews.show(it, latest, page) }
-        val width = content.resources.displayMetrics.run { minOf((widthPixels * 0.4).toInt(), (heightPixels * 0.44).toInt()) }
         val words = LinearLayout(main).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -101,17 +107,17 @@ class HomeScreen(main: MainActivity) : Screen(main) {
             addView(main.button("My Pictures", R.drawable.ic_pictures, SEA, 18f) { main.show(PicturesScreen(main, null)) }, wide)
         }
         return main.row(
-            main.card(preview, "Keep going with ${page.title}", null, open).apply { layoutParams = LinearLayout.LayoutParams(width, WRAP) },
-            words.apply { layoutParams = if (isWide) LinearLayout.LayoutParams(dp(BUTTONS_DP), WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f) },
+            main.card(preview, "Keep going with ${page.title}", null, open).apply { layoutParams = LinearLayout.LayoutParams(latestWidth, WRAP) },
+            words.apply { layoutParams = if (fitsBeside) LinearLayout.LayoutParams(dp(BUTTONS_DP), WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f) },
         ).apply {
-            if (isWide) addView(newThings(screenWidthDp - 36 - content.resources.displayMetrics.run { (width / density).toInt() } - BUTTONS_DP - BESIDE_DP, isBeside = true).apply { setPadding(dp(BESIDE_DP), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP, 1f)) // There is room beside it.
+            if (fitsBeside) addView(newThings(besideDp).apply { setPadding(dp(BESIDE_DP), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP, 1f)) // There is room beside it.
             setPadding(0, content.dp(6), 0, content.dp(6))
             clipToPadding = false
         }
     }
 
     /** Looks different from a pack, because here a child makes everything alone. Each button leads to a new picture. */
-    private fun artStudio(pages: List<Page>, widthDp: Int, isBeside: Boolean) = LinearLayout(main).apply {
+    private fun artStudio(pages: List<Page>, widthDp: Int) = LinearLayout(main).apply {
         orientation = LinearLayout.VERTICAL
         background = context.getDrawable(R.drawable.art_wash)
         outlineProvider = object : ViewOutlineProvider() {
@@ -123,11 +129,16 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         val squad = listOf(R.drawable.tool_brush, R.drawable.tool_marker).map { art -> ImageView(main).apply { setImageResource(art); layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)) } }
         addView(main.row(title, *squad.toTypedArray()))
         val arts = Art.values().filter { art -> pages.any { it.kind in art.kinds } }
-        for (line in arts.chunked(if (widthDp >= FOUR_ACROSS_DP) 4 else 2)) addView(main.row(*line.map { artButton(it, pages, isBeside) }.toTypedArray()), MATCH, WRAP)
+        val perRow = if (widthDp >= FOUR_ACROSS_DP && arts.all { labelFits(it, widthDp / 4 - CARD_EDGES_DP, 16f) }) 4 else 2
+        val isLow = perRow == 2 && arts.all { labelFits(it, widthDp / 2 - CARD_EDGES_DP - LOW_PICTURE_DP, 15f) }
+        for (line in arts.chunked(perRow)) addView(main.row(*line.map { artButton(it, pages, isLow) }.toTypedArray()), MATCH, WRAP)
         layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(10), 0, 0) }
     }
 
-    /** The label is below the picture, or beside it where there is little height. */
+    /** Also with the large letters that a tablet can be set to. */
+    private fun labelFits(art: Art, widthDp: Int, sp: Float) = main.words(art.title, sp).run { paint.measureText(art.title) <= dp(widthDp) }
+
+    /** The label is below the picture, or beside it where two are side by side. */
     private fun artButton(art: Art, pages: List<Page>, isLow: Boolean) = LinearLayout(main).apply {
         orientation = if (isLow) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         gravity = Gravity.CENTER
@@ -137,7 +148,7 @@ class HomeScreen(main: MainActivity) : Screen(main) {
             art.next(pages, isWide, last)?.let(main::startNew)
         }
         contentDescription = art.title
-        addView(ArtView(main, art.picture, if (isWide) 88 else 160), if (isLow) LinearLayout.LayoutParams(dp(60), WRAP) else LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(ArtView(main, art.picture, if (isWide) 88 else 160), if (isLow) LinearLayout.LayoutParams(dp(LOW_PICTURE_DP), WRAP) else LinearLayout.LayoutParams(MATCH, WRAP))
         val label = main.words(art.title, if (isLow) 15f else 16f).apply { gravity = Gravity.CENTER; maxLines = 1 }
         addView(label, if (isLow) LinearLayout.LayoutParams(0, WRAP, 1f) else LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
         layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
@@ -192,6 +203,10 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         const val HOLD_MS = 2000L
         const val BUTTONS_DP = 230
         const val BESIDE_DP = 24
+        const val LOW_PICTURE_DP = 60
+
+        /** What the edges around a label take from its share of the Art Studio, with a little room to spare. */
+        const val CARD_EDGES_DP = 32
 
         /** Narrower than this, the pictures of the Art Studio would get small and "Kaleidoscope" wouldn't fit. */
         const val FOUR_ACROSS_DP = 540

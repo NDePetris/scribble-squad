@@ -815,7 +815,7 @@ class PictureStoreTest {
         val picture = thread.submit<Picture> { store().openLatest(sheet) }.get()
         fun tile(index: Int) = PaintTile(index, ByteArray(PaintTile.BYTES) { index.toByte() })
         picture.saver.painted(stroke(1))
-        picture.saver.painted(Action.Sticker(1, 101, 5f, 5f, 2, 0))
+        picture.saver.painted(Action.ShapedSticker(1, 101, StickerPlace(5f, 5f, 300f, 20f), 0))
         picture.saver.savePaint(listOf(tile(0), tile(2 * count - 1)))
         settle()
         val pixels = ByteArray(PaintTile.BYTES)
@@ -865,6 +865,12 @@ class PictureStoreTest {
         assertEquals(true, (Action.read(Action.write(8, Action.LinesOnTop(true))).second as Action.LinesOnTop).on)
         val sticker = Action.read(Action.write(9, Action.Sticker(1, 124, 1.5f, 2.5f, 3, -5))).second as Action.Sticker
         assertEquals(listOf<Any>(1, 124, 1.5f, 2.5f, 3, -5), listOf(sticker.version, sticker.sticker, sticker.x, sticker.y, sticker.size, sticker.color))
+        val shaped = Action.ShapedSticker(1, 7, StickerPlace(1.5f, 2.5f, 333.25f, -92.5f), -6)
+        val again = Action.read(Action.write(10, shaped)).second as Action.ShapedSticker
+        assertEquals(listOf<Any>(1, 7, shaped.place, -6), listOf(again.version, again.sticker, again.place, again.color))
+        val wrong = listOf(Float.NaN, Float.NEGATIVE_INFINITY, 1e30f).flatMap { listOf(StickerPlace(it, 0f, 100f), StickerPlace(0f, it, 100f), StickerPlace(0f, 0f, it), StickerPlace(0f, 0f, 100f, it)) } +
+            listOf(StickerPlace(0f, 0f, 0f), StickerPlace(0f, 0f, -100f), StickerPlace(0f, 0f, 100f, 180.5f))
+        for (place in wrong) assertFailsWith<DamagedException>("$place") { Action.read(Action.write(1, Action.ShapedSticker(1, 7, place, 0))) }
         assertTrue(Action.write(1, stroke(1, points = Action.MOST_POINTS)).size <= Action.MOST_BYTES)
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, 1e30f)) {
             assertFailsWith<DamagedException> { Action.read(Action.write(1, Action.Fill(1, bad, 0f, 0, 0))) }

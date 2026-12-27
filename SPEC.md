@@ -86,7 +86,7 @@ The tools should feel different from one another, so choosing a marker over a pe
 | Marker | Bold and even | Flat within one stroke, darker where two strokes overlap |
 | Paintbrush | Soft edges | Wider when slow, thinner when fast |
 | Pattern brush | Glitter, rainbow, stripes, dots, stars, hearts, checks, zigzag, waves, flowers, paws | The pattern is fixed to the page, so separate strokes line up |
-| Fill | Solid color or any pattern | Replaces all paint in the tapped section, also below stickers |
+| Fill | Solid color or any pattern, with a button for each side by side | Replaces all paint in the tapped section, also below stickers |
 | Eraser | Removes paint, and parts of stickers, along its path | Never removes the printed lines. One stroke is one undo step for both |
 | Stickers | 24 color stickers, and 12 stamps in the chosen color | Follows the finger, and stays loose where it lifts. While it is loose, a finger can move it, and a handle beside one corner resizes and turns it. It settles with the next sticker, another tool, size, color or sticker, and when the child leaves. Always lies above the paint and the printed lines, and above older stickers. Once settled, only the eraser changes it. Stickers and Stamps are two groups of the same tool |
 

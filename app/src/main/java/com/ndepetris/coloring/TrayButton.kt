@@ -31,6 +31,9 @@ class ButtonLook(val face: Int, val chosenFace: Int, val edge: Int, val chosenEd
         /** Opens a grid, so it always has an edge, and an arrow that points to where the grid appears. */
         val OPENER = ButtonLook(Color.WHITE, PALE_SUN, SHELF_EDGE, INK, 12f)
 
+        /** Stands beside an [OPENER], and opens nothing. */
+        val BOX = ButtonLook(Color.WHITE, PALE_SUN, SHELF_EDGE, INK, 12f)
+
         /** Lies on the shelf without a box, so that the characters stand out. */
         val SQUAD = ButtonLook(Color.TRANSPARENT, Color.WHITE, Color.TRANSPARENT, INK, 13f)
         val SIZE = ButtonLook(Color.TRANSPARENT, PALE_SUN, Color.TRANSPARENT, INK, 12f)

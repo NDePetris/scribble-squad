@@ -65,9 +65,8 @@ class ScreensTest {
     fun theArtStudioStartsNewArtInTheShapeOfTheTablet() {
         val isWide = app.main.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val mark = mapOf("Draw" to Tool.FILL, "Scratch" to Tool.SCRATCH)
-        fun make(art: String, colors: String? = null, isMarked: Boolean = true): Page {
+        fun make(art: String, isMarked: Boolean = true): Page {
             app.tap(art)
-            colors?.let(app::tap)
             val screen = app.waitForColoring()
             assertEquals(0, app.onScreen { screen.page.saver!!.completed })
             if (isMarked) {
@@ -86,17 +85,14 @@ class ScreensTest {
         assertEquals("an untouched page isn't kept", 1, pictures().size)
 
         app.waitFor("the drawing as the last picture") { app.find("Keep going with Drawing") }
-        val scratches = listOf("Sunset", "Rainbow", "Rainbow").map { colors ->
-            val sheet = make("Scratch", colors)
+        val scratches = List(3) {
+            val sheet = make("Scratch")
             app.waitFor("it as the last picture") { app.find("Keep going with ${sheet.title}") }
             sheet
         }
-        assertEquals(listOf(SheetKind.SUNSET_SCRATCH, SheetKind.RAINBOW_SCRATCH, SheetKind.RAINBOW_SCRATCH), scratches.map { it.kind })
+        assertEquals(listOf(SheetKind.RAINBOW_SCRATCH, SheetKind.SUNSET_SCRATCH, SheetKind.RAINBOW_SCRATCH), scratches.map { it.kind })
         assertTrue(scratches.all { it.width > it.height == isWide })
         assertEquals(4, pictures().size)
-        app.tap("Scratch")
-        app.tap("Back")
-        app.waitFor("Home") { app.find("Art Studio") }
     }
 
     /** They show where a page repeats until it has a mark, and only on the screen. */

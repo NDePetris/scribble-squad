@@ -168,7 +168,7 @@ Rules that protect finished work:
 
 ### The Art Studio
 
-Home doesn't show the Art Studio as a pack, but as four buttons: Draw, Mirror, Kaleidoscope and Scratch. Each starts a new picture. Older ones are in My Pictures, and a page without any marks isn't kept. Draw and Scratch take the page in the shape that the tablet is held in. Scratch first asks for the colors under the black paper, with two pictures: Rainbow and Sunset. The buttons stand four across, or two by two where the box is narrow, as beside Keep Going on a tablet held sideways. Their pictures are drawn for Home with the app's own tools and are part of the app, not of the pack. A parent can hide the whole Art Studio like a pack.
+Home doesn't show the Art Studio as a pack, but as four buttons: Draw, Mirror, Kaleidoscope and Scratch. Each starts a new picture. Older ones are in My Pictures, and a page without any marks isn't kept. Draw and Scratch take the page in the shape that the tablet is held in. The rainbow and the sunset under the black paper take turns, going by the scratch picture that was worked on last. The buttons stand four across, or two by two where the box is narrow, as beside Keep Going on a tablet held sideways. Their pictures are drawn for Home with the app's own tools and are part of the app, not of the pack. A parent can hide the whole Art Studio like a pack.
 
 Behind the buttons is the `art-studio` pack. It has eight sheets without printed lines: blank paper, scratch art over a rainbow and over a sunset, each upright and sideways, a mirror and a kaleidoscope. It is generated and stays in the public repo. Each of its pages has two things that other pages don't:
 

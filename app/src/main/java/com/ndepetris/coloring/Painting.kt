@@ -51,7 +51,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
     /** The sticker under the finger. */
     private var held: Held? = null
 
-    /** The newest sticker, which a child can still move, resize and turn. It isn't part of the picture until [settle]. */
+    /** The newest sticker, which a child can still move, resize and turn. It isn't part of the picture until [settleSticker]. */
     private var loose: Held? = null
     private var isReplaying = false
 
@@ -363,11 +363,11 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
      */
     fun dropSticker(): Action? {
         val done = takeHeld() ?: return null
-        return settle().also { loose = done }
+        return settleSticker().also { loose = done }
     }
 
     /** Makes the loose sticker a part of the picture. Returns what to save, or null if nothing changed. */
-    fun settle(): Action? {
+    fun settleSticker(): Action? {
         val done = loose ?: return null
         loose = null
         return stick(done)

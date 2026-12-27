@@ -332,7 +332,7 @@ class LooseStickerTest {
                 one.dropSticker()
                 one.loosePlace = StickerPlace(256f, 250f, 233.3f, angle.toFloat())
                 val loose = shot(one)
-                val action = one.settle()!!
+                val action = one.settleSticker()!!
                 val settled = shot(one)
                 // Copies that overlap on their smooth edges can differ slightly.
                 val off = loose.indices.count { colorsDiffer(loose[it], settled[it]) }

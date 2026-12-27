@@ -332,7 +332,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
      */
     fun settle(): Boolean {
         if (!isLoose) return false
-        val action = painting.settle()
+        val action = painting.settleSticker()
         if (action != null) saver?.painted(action)
         invalidate()
         onPainted()

@@ -56,7 +56,7 @@ class SavingTest {
                     val action = if (random.nextBoolean()) painting.finishSticker() else {
                         painting.dropSticker()
                         painting.loosePlace = painting.loosePlace?.copy(width = 100f + random.nextInt(600), angle = random.nextInt(360) - 180f)
-                        painting.settle()
+                        painting.settleSticker()
                     }
                     action?.let { done { picture?.saver?.painted(it) } }
                 }

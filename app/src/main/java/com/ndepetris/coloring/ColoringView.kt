@@ -39,7 +39,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             field = value
             saver?.setLinesOnTop(value)
             invalidate()
-            onPainted(false)
+            onPainted()
         }
 
     /** The next touch takes a color from the page instead of painting. */
@@ -57,8 +57,8 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
     /** Keeps the picture. Without one, nothing is saved. */
     var saver: PictureSaver? = null
 
-    /** Runs when a stroke ends, however it ends, and after a fill, undo, redo or change of [linesOnTop]. Says if the chosen color was used. */
-    var onPainted: (usedColor: Boolean) -> Unit = {}
+    /** Runs when a stroke ends, however it ends, and after a fill, undo, redo or change of [linesOnTop]. */
+    var onPainted: () -> Unit = {}
 
     val canUndo get() = painting.canUndo
     val canRedo get() = painting.canRedo
@@ -243,9 +243,9 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         }
         if (isHolding) {
             isHolding = false
-            val action = painting.finishSticker()?.also { saver?.painted(it) }
+            painting.finishSticker()?.let { saver?.painted(it) }
             invalidate()
-            return onPainted(action != null && sticker.isStamp)
+            return onPainted()
         }
         val spot = fillAt
         if (spot != null) {
@@ -253,10 +253,10 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             painting.fill(spot.first, spot.second, color, fillPattern)?.let { saver?.painted(it) }
             if (painting.isOnPage(spot.first, spot.second)) speed.filled(touchTime * 1_000_000)
             invalidate()
-            onPainted(true)
+            onPainted()
         } else {
             painting.finishStroke()?.let { saver?.painted(it) }
-            endStroke(usedColor = tool != Tool.ERASER)
+            endStroke()
         }
     }
 
@@ -273,15 +273,15 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             invalidate()
         } else {
             painting.cancelStroke()
-            endStroke(usedColor = false)
+            endStroke()
         }
     }
 
-    private fun endStroke(usedColor: Boolean) {
+    private fun endStroke() {
         finishedTime += SystemClock.uptimeMillis() - strokeStart
         isDrawing = false
         showStroke()
-        onPainted(usedColor)
+        onPainted()
     }
 
     private fun showStroke() {
@@ -294,7 +294,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             saver?.undone()
             invalidate()
         }
-        onPainted(false)
+        onPainted()
     }
 
     fun redo() {
@@ -302,7 +302,7 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
             saver?.redone()
             invalidate()
         }
-        onPainted(false)
+        onPainted()
     }
 
     override fun pinch(fromX: Float, fromY: Float, toX: Float, toY: Float, factor: Float) {

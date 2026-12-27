@@ -90,6 +90,7 @@ class ColorsTest {
             app.tap("Castle Hill")
             val screen = app.waitForColoring()
             app.tap("Yellow")
+            app.tap("More colors")
             app.tap("Mix")
             val mixer = app.waitFor("the mixer") { screen.tray.mixer }
             app.onScreen { app.find("Blue", mixer.window!!.decorView)!!.performClick() }
@@ -97,10 +98,12 @@ class ColorsTest {
             assertTrue(Integer.toHexString(green), Color.green(green) > Color.red(green) && Color.green(green) > Color.blue(green))
             app.onScreen { app.find("Use It", mixer.window!!.decorView)!!.performClick() }
             assertEquals(green, app.onScreen { screen.page.color })
+            app.tap("More colors")
             assertTrue(app.onScreen { app.find("My color") }!!.isSelected)
             app.onScreen { app.main.back() }
             app.tap("Castle Hill")
             app.waitForColoring()
+            app.tap("More colors")
             app.tap("My color")
             assertEquals(green, app.onScreen { (app.main.screen as ColoringScreen).page.color })
         } finally {

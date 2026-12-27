@@ -3,6 +3,7 @@ package com.ndepetris.coloring.core
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.CRC32
 
 /**
@@ -20,6 +21,14 @@ class SectionMap(val width: Int, val height: Int, private val sections: ShortArr
     /** Changes if any pixel's section does. */
     val checksum: Int by lazy {
         val crc = CRC32()
+        forEachRow { crc.update(it, 0, it.size) }
+        crc.value.toInt()
+    }
+
+    /** Writes `sections.bin`. See [read]. */
+    fun write(output: OutputStream) = forEachRow(output::write)
+
+    private inline fun forEachRow(use: (ByteArray) -> Unit) {
         val row = ByteArray(width * 2)
         for (y in 0 until height) {
             for (x in 0 until width) {
@@ -27,9 +36,8 @@ class SectionMap(val width: Int, val height: Int, private val sections: ShortArr
                 row[2 * x] = section.toByte()
                 row[2 * x + 1] = (section shr 8).toByte()
             }
-            crc.update(row, 0, row.size)
+            use(row)
         }
-        crc.value.toInt()
     }
 
     /** The section at a spot, or at the nearest pixel if the spot is off the page. */

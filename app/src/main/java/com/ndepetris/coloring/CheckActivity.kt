@@ -13,6 +13,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Debug
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -22,10 +23,13 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.FileProvider
+import com.ndepetris.coloring.core.GrayImage
+import com.ndepetris.coloring.core.SheetProcessor
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -67,6 +71,7 @@ class CheckActivity : Activity() {
         button(PICKER, ::pickFile)
         button(SAVE, ::savePhoto)
         button(CAMERA, ::takePhoto)
+        button(SECTIONS, ::findSections)
         setContentView(
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -128,6 +133,51 @@ class CheckActivity : Activity() {
             .putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(this, "$packageName.files", cameraFile))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         startActivityForResult(intent, CAMERA_REQUEST)
+    }
+
+    /** Measures what adding a sheet will need: first the largest page there is, then the photo of the camera check. */
+    private fun findSections() = check(SECTIONS) {
+        val edge = SheetProcessor.LONG_EDGE
+        val largest = measured {
+            GrayImage(edge, edge, ByteArray(edge * edge) {
+                val x = it % edge
+                val y = it / edge
+                (if (x % 128 < 5 || y % 128 < 5 || (x + y) % 512 < 4 || it % 9973 == 0) 20 else 235 - x / 64).toByte()
+            })
+        }
+        val photo = if (cameraFile.length() == 0L) "no photo yet, so tap Camera first and then this again" else measured {
+            val picture = readPicture(ImageDecoder.createSource(cameraFile))
+            picture.toGray().also { picture.recycle() }
+        }
+        "largest page: $largest. Photo: $photo"
+    }
+
+    /** Watches the memory of the whole app meanwhile. What Java hasn't cleaned up yet counts too. */
+    private fun measured(sheet: () -> GrayImage): String {
+        val java = Runtime.getRuntime()
+        java.gc()
+        val before = Debug.getPss() / 1000
+        var mostJava = 0L
+        var mostInAll = 0L
+        val isDone = AtomicBoolean()
+        val watcher = thread {
+            while (!isDone.get()) {
+                mostJava = maxOf(mostJava, java.totalMemory() - java.freeMemory())
+                mostInAll = maxOf(mostInAll, Debug.getPss() / 1000)
+                Thread.sleep(50)
+            }
+        }
+        val start = System.nanoTime()
+        val result = try {
+            "${SheetProcessor.process(sheet()).sectionCount} sections"
+        } catch (e: OutOfMemoryError) {
+            "OUT OF MEMORY"
+        } finally {
+            isDone.set(true)
+            watcher.join()
+        }
+        val seconds = "%.1f".format((System.nanoTime() - start) / 1e9)
+        return "$result in $seconds s, Java up to ${mostJava / 1_000_000} of ${java.maxMemory() / 1_000_000} MB, whole app $before to $mostInAll MB"
     }
 
     private fun savePhoto() {
@@ -260,6 +310,7 @@ class CheckActivity : Activity() {
         const val PICKER = "Pick file"
         const val SAVE = "Save photo"
         const val CAMERA = "Camera"
+        const val SECTIONS = "Sections"
         const val RUNNING = "RUNNING..."
         const val WAITING = "WAITING for the other screen..."
         const val WAITING_KEY = "waiting"

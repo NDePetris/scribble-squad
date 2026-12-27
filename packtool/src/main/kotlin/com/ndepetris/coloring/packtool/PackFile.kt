@@ -1,5 +1,6 @@
 package com.ndepetris.coloring.packtool
 
+import com.ndepetris.coloring.core.ImportedSheets
 import com.ndepetris.coloring.core.SheetKind
 import com.ndepetris.coloring.core.SheetProcessor
 
@@ -30,6 +31,7 @@ fun readPack(name: String, text: String): List<PackedPage> {
     if (pack["format"] != 1L) refuse("\"format\" must be 1")
     val id = pack.text("id", "The pack")
     if (id != name || !ID.matches(id)) refuse("\"$id\" doesn't fit the folder")
+    if (id == ImportedSheets.PACK) refuse("\"$id\" is the pack for sheets that parents add on their tablet")
     pack.text("title", "The pack")
     if ("retired" in pack && pack["retired"] !is Boolean) refuse("\"retired\" must be true or false")
     val pages = (pack["pages"] as? List<*>)?.takeIf { it.isNotEmpty() } ?: refuse("The pack has no \"pages\"")

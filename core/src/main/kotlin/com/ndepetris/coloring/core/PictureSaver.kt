@@ -34,6 +34,8 @@ class PictureSaver internal constructor(
 
     private class Waiting(val number: Int, val bytes: ByteArray, val since: Long)
 
+    internal val sheetId = info.sheet.id
+
     // Both threads use these, so they need the lock.
     private val waiting = ArrayDeque<Waiting>()
     private var waitingBytes = 0

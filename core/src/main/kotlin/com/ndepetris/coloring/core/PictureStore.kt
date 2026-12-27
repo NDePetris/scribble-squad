@@ -132,6 +132,31 @@ class PictureStore(
         return if (doomed.exists()) Deleted.INCOMPLETE else Deleted.YES
     }
 
+    enum class Use { NONE, SOME, UNSURE }
+
+    /**
+     * Whether any picture needs this sheet: one that is open, still being saved, in a gallery or in the trash. If
+     * something in storage can't be read and might be such a picture, nobody can be sure.
+     */
+    fun useOf(sheetId: String): Use {
+        if (savers.values.any { it.sheetId == sheetId }) return Use.SOME
+        var isSure = true
+        for (place in listOf(folder, trash)) {
+            val pictures = place.listFiles()
+            if (pictures == null) {
+                if (place.exists()) isSure = false
+                continue
+            }
+            for (picture in pictures.filter { !it.name.startsWith(DELETING) && it.isDirectory && it.name !in savers }) {
+                val info = PictureFiles(picture).readInfo()
+                if (info?.sheet?.id == sheetId) return Use.SOME
+                // A crash before the first stroke was saved leaves only a part of a file. That is no picture.
+                if (info == null && picture.list()?.all { it.endsWith(Disk.UNFINISHED) } != true) isSure = false
+            }
+        }
+        return if (isSure) Use.NONE else Use.UNSURE
+    }
+
     class Space(val pictures: Int, val pictureBytes: Long, val trashed: List<String>, val trashBytes: Long)
 
     /** [Space.trashed] are the pictures that can be deleted now, and [Space.trashBytes] is what that would free. */

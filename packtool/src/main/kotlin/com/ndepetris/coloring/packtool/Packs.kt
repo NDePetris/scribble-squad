@@ -2,7 +2,6 @@ package com.ndepetris.coloring.packtool
 
 import com.ndepetris.coloring.core.ColorablePage
 import com.ndepetris.coloring.core.GrayImage
-import com.ndepetris.coloring.core.SheetProcessor
 import java.awt.image.BufferedImage
 import java.io.File
 import java.security.MessageDigest
@@ -39,8 +38,7 @@ class FinishedPage(val width: Int, val height: Int, private val lines: ByteArray
                 sections[2 * i] = section.toByte()
                 sections[2 * i + 1] = (section.toInt() shr 8).toByte()
             }
-            val paper = GrayImage(page.width, page.height, ByteArray(page.lines.size) { (255 - page.lines[it]).toByte() })
-            return FinishedPage(page.width, page.height, page.lines, sections, paper.scaleToLongEdge(SheetProcessor.LONG_EDGE / 4))
+            return FinishedPage(page.width, page.height, page.lines, sections, page.thumbnail())
         }
 
         fun read(folder: File): FinishedPage {

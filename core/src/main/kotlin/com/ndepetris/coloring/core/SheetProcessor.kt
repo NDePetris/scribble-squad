@@ -19,6 +19,9 @@ class ColorablePage(
 ) {
     fun sectionAt(x: Int, y: Int): Int = sections[y * width + x].toInt() and 0xFFFF
 
+    /** The blank sheet, a quarter of its size, for a gallery. */
+    fun thumbnail(): GrayImage = GrayImage(width, height, ByteArray(lines.size) { (255 - lines[it]).toByte() }).scaleToLongEdge(SheetProcessor.LONG_EDGE / 4)
+
     /** Reasons a person should look at this page before it ships. The limits come from SPEC.md. */
     val warnings: List<String>
         get() = buildList {

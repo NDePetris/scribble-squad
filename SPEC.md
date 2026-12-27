@@ -168,12 +168,12 @@ Rules that protect finished work:
 
 ### The Art Studio
 
-Home doesn't show the Art Studio as a pack, but as four buttons: Draw, Mirror, Kaleidoscope and Scratch. Each starts a new picture. Older ones are in My Pictures, and a page without any marks isn't kept. Draw and Scratch take the page in the shape that the tablet is held in. The rainbow and the sunset take turns, going by the scratch picture that was worked on last. A parent can hide the whole Art Studio like a pack.
+Home doesn't show the Art Studio as a pack, but as four buttons: Draw, Mirror, Kaleidoscope and Scratch. Each starts a new picture. Older ones are in My Pictures, and a page without any marks isn't kept. Draw and Scratch take the page in the shape that the tablet is held in. Scratch first asks for the colors under the black paper, with two pictures: Rainbow and Sunset. The buttons stand four across, or two by two where the box is narrow, as beside Keep Going on a tablet held sideways. Their pictures are drawn for Home with the app's own tools and are part of the app, not of the pack. A parent can hide the whole Art Studio like a pack.
 
 Behind the buttons is the `art-studio` pack. It has eight sheets without printed lines: blank paper, scratch art over a rainbow and over a sunset, each upright and sideways, a mirror and a kaleidoscope. It is generated and stays in the public repo. Each of its pages has two things that other pages don't:
 
 - `"kind"` in `pack.json` says how the page paints: `blank`, `mirror`, `kaleidoscope`, `scratch-rainbow` or `scratch-sunset`. A page without it has printed lines.
-- `cover.png` is a decorated picture, as large as `thumb.png`, that shows until a child starts the sheet. Four of them decorate the buttons on Home. It never gets into a picture or its preview.
+- `cover.png` is a decorated picture, as large as `thumb.png`, that shows until a child starts the sheet. It never gets into a picture or its preview.
 
 | Kind | What it does |
 | --- | --- |
@@ -182,6 +182,7 @@ Behind the buttons is the `art-studio` pack. It has eight sheets without printed
 | Kaleidoscope | Every mark and sticker has five copies, three of the six reflected. Patterns and grain stay fixed to the page. The soft brush sets half as many dots, twice as strong, because six strokes at once are a lot of work |
 | Scratch art | The paper is black. Scratching paints the color that belongs to that spot of the page, so nothing has to be saved below the black. The tools are Scratch, Eraser and the color stickers |
 
+- A blank mirror or kaleidoscope shows faint dashed lines where it repeats, until the first mark. Only the canvas on the screen draws them, so they never get into a picture, preview, photo or replay.
 - One gesture is one saved action and one undo step, with all its copies. The log and paint files are the same as for other sheets. The sheet alone decides what an action looks like.
 - Where a grainy or soft mark meets its own copies, each stays in its part of the page, so the paint gets no darker there. Stickers that meet their copies overlap.
 - **Fill goes by what the child has drawn.** It colors everything around the spot with nearly the same color, in a solid color only. Gaps of up to 8 pixels are closed. The color goes under soft edges and pencil grain. Stickers don't count. Edges that a color went under get an opacity of 254 instead of 255, which nobody can see. The next fill finds them by that and exchanges the color, so the old one doesn't stay in the outline. A few edge pixels can still look slightly off. On a mirror or kaleidoscope, all copies of the spot are looked up on the page as it was before the tap. Filling patterned or heavily shaded paint can miss spots.

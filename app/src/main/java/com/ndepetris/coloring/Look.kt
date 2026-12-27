@@ -3,6 +3,7 @@ package com.ndepetris.coloring
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -25,6 +26,7 @@ const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
 fun Context.dp(size: Int) = (size * resources.displayMetrics.density).toInt()
+val Context.isWide get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 fun View.dp(size: Int) = context.dp(size)
 
 fun rounded(color: Int, corner: Int) = GradientDrawable().apply {
@@ -116,6 +118,20 @@ class PreviewView(context: Context) : ImageView(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         setMeasuredDimension(width, width * 27 / 20)
+    }
+}
+
+/** A square picture, as wide as there is room, but no more than [mostDp]. Its file has round corners already. */
+@SuppressLint("ViewConstructor") // Only made in code.
+class ArtView(context: Context, art: Int, private val mostDp: Int) : ImageView(context) {
+    init {
+        setImageResource(art)
+        scaleType = ScaleType.FIT_CENTER
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(width, minOf(width, dp(mostDp)))
     }
 }
 

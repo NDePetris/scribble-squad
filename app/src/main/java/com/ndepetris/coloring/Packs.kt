@@ -49,23 +49,18 @@ class Pack(val id: String, val title: String, val isRetired: Boolean, val pages:
     val isArt get() = pages.isNotEmpty() && pages.all { it.kind.isOpen }
 }
 
-/** What a child can make in the Art Studio. The sheet named [cover] decorates its button. */
-enum class Art(val title: String, private val cover: String, vararg val kinds: SheetKind) {
-    DRAW("Draw", "blank-wide", SheetKind.BLANK),
-    MIRROR("Mirror", "mirror", SheetKind.MIRROR),
-    KALEIDOSCOPE("Kaleidoscope", "kaleidoscope", SheetKind.KALEIDOSCOPE),
-    SCRATCH("Scratch", "rainbow-scratch", SheetKind.RAINBOW_SCRATCH, SheetKind.SUNSET_SCRATCH),
-    ;
+/** What a child can make in the Art Studio, with a [picture] that was painted in the app. */
+enum class Art(val title: String, val picture: Int, vararg val kinds: SheetKind) {
+    DRAW("Draw", R.drawable.art_draw, SheetKind.BLANK),
+    MIRROR("Mirror", R.drawable.art_mirror, SheetKind.MIRROR),
+    KALEIDOSCOPE("Kaleidoscope", R.drawable.art_kaleidoscope, SheetKind.KALEIDOSCOPE),
 
-    fun coverOf(pages: List<Page>) = pages.filter { it.kind in kinds }.run { find { it.id.endsWith("/$cover") } ?: firstOrNull() }
-
-    /** The sheet for a new picture, in the shape that fits the tablet. If there are several kinds, they take turns after the [last] one. */
-    fun next(pages: List<Page>, isWide: Boolean, last: SheetKind?): Page? {
-        val kind = kinds[(kinds.indexOf(last) + 1) % kinds.size]
-        val fitting = pages.filter { it.kind == kind }.ifEmpty { pages.filter { it.kind in kinds } }
-        return fitting.find { it.width > it.height == isWide } ?: fitting.firstOrNull()
-    }
+    /** A child chooses the colors first. */
+    SCRATCH("Scratch", R.drawable.art_scratch, SheetKind.RAINBOW_SCRATCH, SheetKind.SUNSET_SCRATCH),
 }
+
+/** The sheet of a kind in the shape that fits the tablet, or in another one if there is only that. */
+fun List<Page>.fitting(kind: SheetKind, isWide: Boolean) = filter { it.kind == kind }.run { find { it.width > it.height == isWide } ?: firstOrNull() }
 
 /** Puts each moved sheet at the end of its new pack. If that pack is missing, the sheet stays where it was. */
 internal fun List<Pack>.withMovedPages(): List<Pack> {

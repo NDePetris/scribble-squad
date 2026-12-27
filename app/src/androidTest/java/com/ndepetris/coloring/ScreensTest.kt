@@ -1,6 +1,9 @@
 package com.ndepetris.coloring
 
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import com.ndepetris.coloring.core.SheetKind
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -62,8 +65,9 @@ class ScreensTest {
     fun theArtStudioStartsNewArtInTheShapeOfTheTablet() {
         val isWide = app.main.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val mark = mapOf("Draw" to Tool.FILL, "Scratch" to Tool.SCRATCH)
-        fun make(art: String, isMarked: Boolean = true): Page {
+        fun make(art: String, colors: String? = null, isMarked: Boolean = true): Page {
             app.tap(art)
+            colors?.let(app::tap)
             val screen = app.waitForColoring()
             assertEquals(0, app.onScreen { screen.page.saver!!.completed })
             if (isMarked) {
@@ -82,14 +86,57 @@ class ScreensTest {
         assertEquals("an untouched page isn't kept", 1, pictures().size)
 
         app.waitFor("the drawing as the last picture") { app.find("Keep going with Drawing") }
-        val scratches = List(3) {
-            val sheet = make("Scratch")
+        val scratches = listOf("Sunset", "Rainbow", "Rainbow").map { colors ->
+            val sheet = make("Scratch", colors)
             app.waitFor("it as the last picture") { app.find("Keep going with ${sheet.title}") }
             sheet
         }
-        assertEquals(listOf(SheetKind.RAINBOW_SCRATCH, SheetKind.SUNSET_SCRATCH, SheetKind.RAINBOW_SCRATCH), scratches.map { it.kind })
+        assertEquals(listOf(SheetKind.SUNSET_SCRATCH, SheetKind.RAINBOW_SCRATCH, SheetKind.RAINBOW_SCRATCH), scratches.map { it.kind })
         assertTrue(scratches.all { it.width > it.height == isWide })
         assertEquals(4, pictures().size)
+        app.tap("Scratch")
+        app.tap("Back")
+        app.waitFor("Home") { app.find("Art Studio") }
+    }
+
+    /** They show where a page repeats until it has a mark, and only on the screen. */
+    @Test
+    fun guidesNeverGetIntoAPicture() {
+        val folds = mapOf("Mirror" to listOf(0f to -0.3f, 0f to 0.3f), "Kaleidoscope" to listOf(0f to -0.3f, 0.26f to 0.15f, -0.26f to -0.15f))
+        for ((art, spots) in folds) {
+            app.tap(art)
+            val view = app.waitForColoring().page
+            fun marks() = app.onScreen {
+                Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+            }.let { screen -> spots.map { marksNear(screen, view.width / 2 + it.first * minOf(view.width, view.height), view.height / 2 + it.second * minOf(view.width, view.height)) } }
+            assertTrue("$art has guides", marks().all { it > 0 })
+            app.tap("Pencil")
+            app.tapPage(view, 0.6f, 0.52f)
+            assertTrue(app.onScreen { view.canUndo })
+            assertTrue("$art still has guides", marks().all { it == 0 })
+            app.tap("Undo")
+            assertTrue("$art has guides again", marks().all { it > 0 })
+            app.tap("Redo")
+            app.tap("Home")
+            app.waitFor("Home") { app.find("Art Studio") }
+
+            val entry = pictures().first()
+            val page = app.main.pages.getValue(entry.info.sheet.id)
+            val shown = app.onSavingThread { app.main.store.artwork(entry)!! }.let { ShownPicture(page, it, Painting(page.loadSections(), mostUndoBytes = 0, page.kind), page.loadLines()) }
+            val preview = Previews(app.main.store, MainActivity.savingThread).make(entry, page)!!
+            for (picture in listOf(shown.artwork.use { Photos.draw(shown) }, preview)) {
+                val size = minOf(picture.width, picture.height)
+                assertTrue("$art saves no guides", spots.all { marksNear(picture, picture.width / 2 + it.first * size, picture.height / 2 + it.second * size) == 0 })
+            }
+        }
+    }
+
+    /** How many pixels around this spot aren't paper. */
+    private fun marksNear(picture: Bitmap, x: Float, y: Float): Int {
+        val reach = 20
+        val pixels = IntArray(4 * reach * reach)
+        picture.getPixels(pixels, 0, 2 * reach, x.toInt() - reach, y.toInt() - reach, 2 * reach, 2 * reach)
+        return pixels.count { it != Color.WHITE }
     }
 
     @Test

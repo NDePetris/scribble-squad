@@ -1,19 +1,19 @@
 package com.ndepetris.coloring
 
 import android.annotation.SuppressLint
-import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
+import android.graphics.Outline
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.ndepetris.coloring.core.PictureStore
+import com.ndepetris.coloring.core.SheetKind
 
 /** The picture worked on last, then the Art Studio and the packs, then other recent pictures. */
 class HomeScreen(main: MainActivity) : Screen(main) {
@@ -41,21 +41,22 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         shownPacks = main.visiblePacks
         val latest = pictures.firstOrNull()
         if (latest == null) addView(welcome()) else addView(keepColoring(latest))
-        if (latest == null || !isWide) addView(newThings())
+        if (latest == null || !isWide) addView(newThings(screenWidthDp - 36, isBeside = false))
         if (pictures.size > 1) {
             addTitle("Saved pictures")
             addView(shelf(pictures.drop(1).take(MOST_RECENT).map(::pictureCard)))
         }
     }
 
-    private val isWide get() = main.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private val isWide get() = main.isWide
+    private val screenWidthDp get() = main.resources.configuration.screenWidthDp
 
     /** Everything that a child can start. */
-    private fun newThings() = LinearLayout(main).apply {
+    private fun newThings(widthDp: Int, isBeside: Boolean) = LinearLayout(main).apply {
         orientation = LinearLayout.VERTICAL
         clipToPadding = false
         val (art, packs) = main.visiblePacks.partition { it.isArt }
-        if (art.isNotEmpty()) addView(artStudio(art.flatMap { it.pages }))
+        if (art.isNotEmpty()) addView(artStudio(art.flatMap { it.pages }, widthDp, isBeside))
         if (packs.isNotEmpty()) {
             addTitle("Coloring packs")
             addView(shelf(packs.map(::packCard)))
@@ -102,53 +103,42 @@ class HomeScreen(main: MainActivity) : Screen(main) {
         }
         return main.row(
             main.card(preview, "Keep going with ${page.title}", null, open).apply { layoutParams = LinearLayout.LayoutParams(width, WRAP) },
-            words.apply { layoutParams = if (isWide) LinearLayout.LayoutParams(dp(230), WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f) },
+            words.apply { layoutParams = if (isWide) LinearLayout.LayoutParams(dp(BUTTONS_DP), WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f) },
         ).apply {
-            if (isWide) addView(newThings().apply { setPadding(dp(24), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP, 1f)) // There is room beside it.
+            if (isWide) addView(newThings(screenWidthDp - 36 - content.resources.displayMetrics.run { (width / density).toInt() } - BUTTONS_DP - BESIDE_DP, isBeside = true).apply { setPadding(dp(BESIDE_DP), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP, 1f)) // There is room beside it.
             setPadding(0, content.dp(6), 0, content.dp(6))
             clipToPadding = false
         }
     }
 
-    /** Looks different from a pack, because here a child makes everything alone. Each button starts a new picture. */
-    private fun artStudio(pages: List<Page>) = LinearLayout(main).apply {
+    /** Looks different from a pack, because here a child makes everything alone. Each button leads to a new picture. */
+    private fun artStudio(pages: List<Page>, widthDp: Int, isBeside: Boolean) = LinearLayout(main).apply {
         orientation = LinearLayout.VERTICAL
-        elevation = dp(2).toFloat()
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(59, 42, 107), Color.rgb(122, 63, 160), Color.rgb(217, 84, 143))).apply { cornerRadius = dp(24).toFloat() }
-        setPadding(dp(10), dp(12), dp(10), dp(8))
-        addView(main.words("Art Studio", 20f).apply { setTextColor(Color.WHITE); setPadding(dp(8), 0, 0, dp(6)) })
-        val buttons = Art.values().mapNotNull { art -> art.coverOf(pages)?.let { artButton(art, it, pages) } }
-        addView(main.row(*buttons.toTypedArray()), MATCH, WRAP)
+        background = context.getDrawable(R.drawable.art_wash)
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, dp(24).toFloat())
+        }
+        clipToOutline = true
+        setPadding(dp(10), dp(8), dp(10), dp(10))
+        val title = main.words("Art Studio", 20f).apply { setPadding(dp(8), 0, dp(6), 0) }
+        val squad = listOf(R.drawable.tool_brush, R.drawable.tool_marker).map { art -> ImageView(main).apply { setImageResource(art); layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)) } }
+        addView(main.row(title, *squad.toTypedArray()))
+        val arts = Art.values().filter { art -> pages.any { it.kind in art.kinds } }
+        for (line in arts.chunked(if (widthDp >= FOUR_ACROSS_DP) 4 else 2)) addView(main.row(*line.map { artButton(it, pages, isBeside) }.toTypedArray()), MATCH, WRAP)
         layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(10), 0, 0) }
     }
 
-    private fun artButton(art: Art, cover: Page, pages: List<Page>) = LinearLayout(main).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(5), dp(5), dp(5), dp(5))
-        pressable(Color.TRANSPARENT, 20) {
-            val last = pictures.map { main.pages.getValue(it.info.sheet.id).kind }.find { it in art.kinds }
-            art.next(pages, isWide, last)?.let(main::startNew)
-        }
+    /** The label is below the picture, or beside it where there is little height. */
+    private fun artButton(art: Art, pages: List<Page>, isLow: Boolean) = LinearLayout(main).apply {
+        orientation = if (isLow) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+        pressable(Color.WHITE, 18) { if (art.kinds.size > 1) main.show(ColorsScreen(main, art, pages)) else pages.fitting(art.kinds[0], isWide)?.let(main::startNew) }
         contentDescription = art.title
-        addView(SquareView(main).also { main.previews.show(it, cover) }, MATCH, WRAP)
-        addView(main.words(art.title, 16f).apply {
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            maxLines = 1
-            setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, TypedValue.COMPLEX_UNIT_SP)
-        }, MATCH, dp(28))
-        layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
-    }
-
-    /** The middle of a picture, with round corners. */
-    private class SquareView(main: MainActivity) : ImageView(main) {
-        init {
-            scaleType = ScaleType.CENTER_CROP
-            background = rounded(Color.WHITE, dp(18))
-            clipToOutline = true
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY))
+        addView(ArtView(main, art.picture, if (isWide) 112 else 160), if (isLow) LinearLayout.LayoutParams(dp(72), WRAP) else LinearLayout.LayoutParams(MATCH, WRAP))
+        val label = main.words(art.title, if (isLow) 15f else 16f).apply { gravity = Gravity.CENTER; maxLines = 1 }
+        addView(label, if (isLow) LinearLayout.LayoutParams(0, WRAP, 1f) else LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+        layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
     }
 
     private fun pictureCard(picture: PictureStore.Entry): View {
@@ -196,5 +186,37 @@ class HomeScreen(main: MainActivity) : Screen(main) {
     private companion object {
         const val MOST_RECENT = 8
         const val HOLD_MS = 2000L
+        const val BUTTONS_DP = 230
+        const val BESIDE_DP = 24
+
+        /** Narrower than this, the pictures of the Art Studio would get small and "Kaleidoscope" wouldn't fit. */
+        const val FOUR_ACROSS_DP = 540
+    }
+}
+
+/** The colors that wait under the black of scratch art. Each picture starts a new one. */
+class ColorsScreen(main: MainActivity, art: Art, pages: List<Page>) : Screen(main) {
+    private val cards = main.row(
+        *art.kinds.mapNotNull { kind ->
+            val (name, picture) = if (kind == SheetKind.SUNSET_SCRATCH) "Sunset" to R.drawable.art_scratch_sunset else "Rainbow" to R.drawable.art_scratch
+            if (pages.none { it.kind == kind }) return@mapNotNull null
+            LinearLayout(main).apply {
+                orientation = LinearLayout.VERTICAL
+                elevation = dp(2).toFloat()
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                pressable(Color.WHITE, 24) { pages.fitting(kind, main.isWide)?.let(main::startNew) }
+                contentDescription = name
+                addView(ArtView(main, picture, 320), MATCH, WRAP)
+                addView(main.words(name, 22f).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }, MATCH, WRAP)
+                layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f).apply { setMargins(dp(10), dp(10), dp(10), dp(10)) }
+            }
+        }.toTypedArray(),
+    )
+
+    override val view = LinearLayout(main).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(main.topBar("Pick your colors", main::back), MATCH, WRAP)
+        val middle = FrameLayout(main).apply { addView(cards, FrameLayout.LayoutParams(minOf(dp(620), resources.displayMetrics.run { minOf(widthPixels, heightPixels) } - dp(24)), WRAP, Gravity.CENTER)) }
+        addView(middle, LinearLayout.LayoutParams(MATCH, 0, 1f))
     }
 }

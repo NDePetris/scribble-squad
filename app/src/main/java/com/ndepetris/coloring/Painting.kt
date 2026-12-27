@@ -434,6 +434,9 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         }
     }
 
+    /** Whether nothing finished is on the page. */
+    val isBlank get() = paint.used.isEmpty() && stickers.used.isEmpty()
+
     /** A copy of all finished paint and stickers. */
     fun copyPaint(): List<PaintTile> = paint.copyAll(0) + stickers.copyAll(paint.tileCount)
 

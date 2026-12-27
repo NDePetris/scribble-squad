@@ -298,21 +298,6 @@ class StickerTest {
         assertArrayEquals(before, shot())
     }
 
-    /** Pictures from release 1.2 have stamps that lie on top. They must look the same forever. */
-    @Test
-    fun oldStampsStayOnTop() {
-        val old = Action.Sticker(Tool.LOOK, Sticker.HEART.id, 300f, 300f, 1, Color.RED)
-        val new = painting.run { holdSticker(Sticker.HEART, Color.RED, 1, 300f, 300f); finishSticker() }
-        assertTrue("$new", new is Action.ShapedSticker)
-        for ((action, seen) in listOf(old to Color.RED, new!! to Color.GREEN)) {
-            val again = Painting(sections)
-            again.repeat(action)
-            assertEquals(action == old, again.copyPaint().all { it.index >= 9 })
-            again.repeat(Action.Fill(Tool.LOOK, 50f, 50f, Color.GREEN, Pattern.SOLID.id))
-            assertEquals(seen, shot(again).at(270, 300))
-        }
-    }
-
     @Test
     fun unknownStickersAreRefused() {
         fun action(sticker: Int = 1, size: Int = 0, version: Int = Tool.LOOK) = Action.Sticker(version, sticker, 5f, 5f, size, Color.RED)

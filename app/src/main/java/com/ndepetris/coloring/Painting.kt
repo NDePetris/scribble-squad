@@ -330,9 +330,9 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             canvas.restore()
         }
 
-        /** A stamp always has the newer kind of action, because the older one is for something that lies on top. */
         fun toAction(): Action {
-            val size = if (place.angle == 0f && !isPaint) Tool.STICKER.widths.indexOf(place.width) else -1
+            if (isPaint) return Action.Stamp(Tool.LOOK, sticker.id, place, color)
+            val size = if (place.angle == 0f) Tool.STICKER.widths.indexOf(place.width) else -1
             return if (size >= 0) Action.Sticker(Tool.LOOK, sticker.id, place.x, place.y, size, color) else Action.ShapedSticker(Tool.LOOK, sticker.id, place, color)
         }
     }
@@ -475,7 +475,8 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
                     holdSticker(Sticker.of(action.sticker)!!, action.color, action.size, action.x, action.y, isPaint = false)
                     finishSticker()
                 }
-                is Action.ShapedSticker -> Sticker.of(action.sticker)!!.let { quietly { stick(Held(it, action.color, action.place, it.isStamp)) } }
+                is Action.ShapedSticker -> quietly { stick(Held(Sticker.of(action.sticker)!!, action.color, action.place, isPaint = false)) }
+                is Action.Stamp -> quietly { stick(Held(Sticker.of(action.sticker)!!, action.color, action.place, isPaint = true)) }
                 else -> Unit
             }
             return true
@@ -578,6 +579,8 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         private const val PICK_REACH = 4
         private val INK = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
 
+        private val STICKER_WIDTHS = StickerPlace.SMALLEST..StickerPlace.LARGEST
+
         /** Whether this version of the app can repeat a saved action. */
         fun canRepeat(action: Action) = when (action) {
             is Action.Stroke -> {
@@ -586,8 +589,8 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             }
             is Action.Fill -> Pattern.of(action.pattern) != null && action.version == Tool.LOOK
             is Action.Sticker -> Sticker.of(action.sticker) != null && action.size in Tool.STICKER.widths.indices && action.version == Tool.LOOK
-            is Action.ShapedSticker ->
-                Sticker.of(action.sticker) != null && action.place.width in StickerPlace.SMALLEST..StickerPlace.LARGEST && action.version == Tool.LOOK
+            is Action.ShapedSticker -> Sticker.of(action.sticker) != null && action.place.width in STICKER_WIDTHS && action.version == Tool.LOOK
+            is Action.Stamp -> Sticker.of(action.sticker)?.isStamp == true && action.place.width in STICKER_WIDTHS && action.version == Tool.LOOK
             else -> true
         }
 

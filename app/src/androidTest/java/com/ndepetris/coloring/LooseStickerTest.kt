@@ -349,6 +349,9 @@ class LooseStickerTest {
         fun can(sticker: Int = 1, width: Float = 100f, version: Int = Tool.LOOK) = Painting.canRepeat(Action.ShapedSticker(version, sticker, StickerPlace(5f, 5f, width), 0))
         assertTrue(can())
         assertTrue(can(width = StickerPlace.SMALLEST) && can(width = StickerPlace.LARGEST))
+        fun canStamp(sticker: Sticker, width: Float = 100f) = Painting.canRepeat(Action.Stamp(Tool.LOOK, sticker.id, StickerPlace(5f, 5f, width), 0))
+        assertTrue(canStamp(Sticker.STAR))
+        assertFalse(canStamp(Sticker.CAT) || canStamp(Sticker.STAR, 95f) || canStamp(Sticker.STAR, 769f))
         assertFalse(can(sticker = 99) || can(width = 95f) || can(width = 769f) || can(version = Tool.LOOK + 1))
     }
 

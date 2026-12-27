@@ -38,7 +38,7 @@ data class Brush(val tool: Tool, val color: Int, val pattern: Pattern, val size:
 class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST_UNDO_BYTES, internal val kind: SheetKind = SheetKind.LINES) {
     private val paint = PaintLayer(sections.width, sections.height)
 
-    /** Stickers lie above the paint and the printed lines. Only another sticker or the eraser changes them. */
+    /** Stickers lie above the paint and the printed lines. Only another sticker or the eraser changes them. Stamps are paint. */
     private val stickers = PaintLayer(sections.width, sections.height)
 
     /** The stroke being drawn. It joins the paint when it is finished. */
@@ -319,8 +319,9 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         return if (isChanged) Action.Fill(Tool.LOOK, x, y, color, Pattern.SOLID.id) else null
     }
 
-    private class Held(val sticker: Sticker, val color: Int, val place: StickerPlace) {
-        fun at(place: StickerPlace) = Held(sticker, color, place)
+    /** If [isPaint], it becomes a part of the paint. Otherwise it lies on top. */
+    private class Held(val sticker: Sticker, val color: Int, val place: StickerPlace, val isPaint: Boolean) {
+        fun at(place: StickerPlace) = Held(sticker, color, place, isPaint)
 
         fun draw(canvas: Canvas) = place.run {
             canvas.save()
@@ -329,8 +330,9 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             canvas.restore()
         }
 
+        /** A stamp always has the newer kind of action, because the older one is for something that lies on top. */
         fun toAction(): Action {
-            val size = if (place.angle == 0f) Tool.STICKER.widths.indexOf(place.width) else -1
+            val size = if (place.angle == 0f && !isPaint) Tool.STICKER.widths.indexOf(place.width) else -1
             return if (size >= 0) Action.Sticker(Tool.LOOK, sticker.id, place.x, place.y, size, color) else Action.ShapedSticker(Tool.LOOK, sticker.id, place, color)
         }
     }
@@ -342,9 +344,12 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             loose = value?.let { loose?.at(it) }
         }
 
-    /** Holds a sticker over the page. It isn't part of the picture until [finishSticker], and [cancelStroke] takes it away. */
-    fun holdSticker(sticker: Sticker, color: Int, size: Int, x: Float, y: Float) {
-        held = Held(sticker, color, StickerPlace(x, y, Tool.STICKER.widths[size]))
+    /**
+     * Holds a sticker over the page. It isn't part of the picture until [finishSticker], and [cancelStroke] takes it away.
+     * Stamps are paint. In older pictures they lie on top like stickers.
+     */
+    fun holdSticker(sticker: Sticker, color: Int, size: Int, x: Float, y: Float, isPaint: Boolean = sticker.isStamp) {
+        held = Held(sticker, color, StickerPlace(x, y, Tool.STICKER.widths[size]), isPaint)
     }
 
     fun moveSticker(x: Float, y: Float) {
@@ -392,7 +397,8 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             stickers.tilesIn(x - reach, y - reach, x + reach, y + reach) { live.canvas(it).drawCopy(copy) { done.draw(this) } }
         }
         val touched = live.used
-        val isChanged = change(emptyList(), touched) { live.moveTo(stickers, touched, plain) }
+        val isChanged = if (done.isPaint) change(touched, emptyList()) { live.moveTo(paint, touched, plain) }
+        else change(emptyList(), touched) { live.moveTo(stickers, touched, plain) }
         return if (isChanged) done.toAction() else null
     }
 
@@ -466,10 +472,10 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
                 }
                 is Action.Fill -> quietly { fill(action.x, action.y, action.color, Pattern.of(action.pattern)!!) }
                 is Action.Sticker -> quietly {
-                    holdSticker(Sticker.of(action.sticker)!!, action.color, action.size, action.x, action.y)
+                    holdSticker(Sticker.of(action.sticker)!!, action.color, action.size, action.x, action.y, isPaint = false)
                     finishSticker()
                 }
-                is Action.ShapedSticker -> quietly { stick(Held(Sticker.of(action.sticker)!!, action.color, action.place)) }
+                is Action.ShapedSticker -> Sticker.of(action.sticker)!!.let { quietly { stick(Held(it, action.color, action.place, it.isStamp)) } }
                 else -> Unit
             }
             return true
@@ -533,6 +539,7 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
             paint.drawOn(canvas, plain)
             if (current != null) live.drawOn(canvas, current.joining)
         }
+        drawLoose(canvas, isPaint = true)
     }
 
     /** What lies above the printed lines. */
@@ -546,7 +553,12 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         } else {
             stickers.drawOn(canvas, plain)
         }
-        for (sticker in listOfNotNull(loose, held)) for (copy in copies) canvas.drawCopy(copy) { sticker.draw(this) }
+        drawLoose(canvas, isPaint = false)
+    }
+
+    /** Stickers or stamps that aren't part of the picture yet, where they will be. */
+    private fun drawLoose(canvas: Canvas, isPaint: Boolean) {
+        for (sticker in listOfNotNull(loose, held)) if (sticker.isPaint == isPaint) for (copy in copies) canvas.drawCopy(copy) { sticker.draw(this) }
     }
 
     /** The whole page: paper, paint, the printed lines above or below the paint, and stickers on top. */

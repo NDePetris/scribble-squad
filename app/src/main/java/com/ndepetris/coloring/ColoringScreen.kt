@@ -84,6 +84,8 @@ class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen
         tray.arrange(isWide = wide)
     }
 
+    override fun closeOpen() = tray.closeOpen()
+
     private fun showTray(on: Boolean) {
         page.endTouch(quietMs = 500)
         tray.show(on)

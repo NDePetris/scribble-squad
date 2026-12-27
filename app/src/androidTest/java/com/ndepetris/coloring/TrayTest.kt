@@ -1,10 +1,12 @@
 package com.ndepetris.coloring
 
 import android.content.pm.ActivityInfo
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.widget.TextView
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -143,22 +145,96 @@ class TrayTest {
         }
     }
 
-    /** 48 dp on a tablet, less what is lost to whole pixels. Phones have less room. */
     @Test
-    fun buttonsAreBigEnoughForAFinger() {
-        openSheet()
+    fun backClosesWhatIsOpenBeforeItLeaves() {
+        val screen = openSheet()
+        fun back() = app.onScreen {
+            @Suppress("DEPRECATION")
+            app.main.onBackPressed()
+        }
+        for ((opener, inside) in listOf("More colors" to "Mix", "Choose a size" to "XL")) {
+            app.tap(opener)
+            assertTrue(isThere(inside))
+            back()
+            assertFalse(isThere(inside))
+            assertEquals(screen, app.onScreen { app.main.screen })
+        }
+
+        app.tap("More colors")
+        app.tap("Pick")
+        val color = app.onScreen { screen.page.color }
+        val now = SystemClock.uptimeMillis()
+        fun touch(action: Int) = app.onScreen { screen.page.run { dispatchTouchEvent(MotionEvent.obtain(now, now, action, width / 2f, height / 2f, 0)) } }
+        touch(MotionEvent.ACTION_DOWN)
+        back()
+        touch(MotionEvent.ACTION_UP)
+        assertFalse(app.onScreen { screen.page.isPicking })
+        assertEquals("a finger that was still down picks nothing", color, app.onScreen { screen.page.color })
+        assertFalse("and doesn't paint", app.onScreen { screen.page.canUndo })
+        assertEquals(screen, app.onScreen { app.main.screen })
+        app.tapPage(screen.page)
+        assertTrue("the next one paints again", app.onScreen { screen.page.canUndo })
+
+        back()
+        assertTrue(app.onScreen { app.main.screen } !is ColoringScreen)
+    }
+
+    /** On a tablet. Phones have less room, and scroll. GitHub also runs this test at the size of a tablet. */
+    @Test
+    fun buttonsAreBigEnoughAndReadable() {
+        val screen = openSheet()
         if (app.main.resources.configuration.smallestScreenWidthDp < 600) return
+        app.onScreen { for (i in 1..12) app.main.settings.keepMixed(Color.rgb(20 * i, 90, 60)) } // The tallest grid of colors.
         bothWays {
-            for (tool in listOf("Marker", "Pattern", "Fill", "Eraser", "Stickers")) {
-                app.look(tool)
-                app.onScreen { app.all(app.main.window.decorView).filterIsInstance<TrayButton>().first { it.contentDescription == tool }.performClick() }
-                app.waitFor("the buttons") { app.main.window.decorView.takeIf { !it.isLayoutRequested } }
-                app.onScreen {
-                    for (view in app.all(app.main.window.decorView).filter { it is TrayItem && it.isShown }) {
-                        val smallest = minOf(view.width, view.height) / view.resources.displayMetrics.density
-                        assertTrue("$tool: ${view.contentDescription} is $smallest dp", smallest >= 47)
-                    }
-                }
+            fun check(name: String) = checkButtons(name, app.main.window.decorView)
+            for (tool in listOf("Marker", "Fill", "Eraser")) {
+                app.tap(tool)
+                check(tool)
+            }
+            app.tap("Marker")
+            for (opener in listOf("More colors", "Choose a size")) {
+                app.tap(opener)
+                check(opener)
+            }
+            app.tap("Pattern")
+            check("Patterns")
+            app.tap("Stickers")
+            check("Stickers")
+            app.tap("Stamps")
+            check("Stamps")
+            app.tap("Stickers") // Back to them, for the next way round.
+            app.tap("Choose a sticker") // Closes the grid, which has a sticker of every tool.
+            app.tap("Marker")
+            app.tap("More colors")
+            app.tap("Mix")
+            checkButtons("Mixer", app.waitFor("the mixer") { screen.tray.mixer }.window!!.decorView)
+            app.onScreen { screen.tray.closeMixer() }
+            app.tap("Hide")
+            check("Show tools")
+            app.tap("Show tools")
+        }
+    }
+
+    /** Every button is at least 48 dp, less what is lost to whole pixels. Nothing is cut off, and labels are 12 sp or more. */
+    private fun checkButtons(where: String, root: View) {
+        app.waitFor(where) { root.takeIf { it.width > 0 && !it.isLayoutRequested } }
+        app.onScreen {
+            val metrics = root.resources.displayMetrics
+            for (view in app.all(root).filter { it.isShown && it.hasOnClickListeners() }) {
+                val name = "$where: ${view.contentDescription ?: (view as? TextView)?.text}"
+                val smallest = minOf(view.width, view.height) / metrics.density
+                assertTrue("$name is $smallest dp", smallest >= 47)
+                val seen = Rect()
+                assertTrue("$name can't be seen", view.getGlobalVisibleRect(seen))
+                assertEquals("$name is cut off", view.width to view.height, seen.width() to seen.height())
+                if (view !is TextView || view.text.isEmpty()) continue
+                val sp = view.textSize / metrics.scaledDensity
+                assertTrue("$name has $sp sp", sp > 11.9f)
+                assertEquals("$name has one line", 1, view.layout.lineCount)
+                val room = view.width - view.compoundPaddingLeft - view.compoundPaddingRight
+                assertTrue("$name needs ${view.layout.getLineWidth(0)} of $room", view.layout.getLineWidth(0) <= room)
+                val high = view.height - view.compoundPaddingTop - view.compoundPaddingBottom
+                assertTrue("$name is ${view.layout.height} high in $high", view.layout.height <= high)
             }
         }
     }

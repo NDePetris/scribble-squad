@@ -187,7 +187,7 @@ class Tray(private val context: Context, private val page: ColoringView, private
                     shelf.addView(colorOpener(), MATCH, dp(56))
                 }
                 when { // This room stays, or the colors would move.
-                    hasSizes -> shelf.addView(sizeOpener(true), MATCH, dp(56))
+                    hasSizes -> shelf.addView(sizeOpener(), MATCH, dp(56))
                     hasChoices -> shelf.addView(choiceOpener(), MATCH, dp(56))
                     else -> shelf.addView(Space(context), MATCH, dp(56))
                 }
@@ -195,7 +195,7 @@ class Tray(private val context: Context, private val page: ColoringView, private
             hasColors -> {
                 val openers = LinearLayout(context) // Always as wide, or the colors would move.
                 openers.addView(colorOpener(), dp(60), MATCH)
-                if (hasSizes) openers.addView(sizeOpener(!hasChoices), if (hasChoices) dp(56) else MATCH, MATCH)
+                if (hasSizes) openers.addView(sizeOpener(), if (hasChoices) dp(56) else MATCH, MATCH)
                 if (hasChoices) openers.addView(choiceOpener(), MATCH, MATCH)
                 shelf.addView(openers, dp(OPENERS_DP), MATCH)
             }
@@ -231,21 +231,13 @@ class Tray(private val context: Context, private val page: ColoringView, private
         }
     })
 
-    /** Shows the sizes as dots, or only the chosen one where there is no room. */
-    private fun sizeOpener(isLong: Boolean) = opener("Size", "Choose a size", Grid.SIZES, { page.size }, LiveArt(dp(if (isLong) 100 else 26), dp(26)) { canvas, room ->
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val unit = room.height() / 26f
-        fun dot(size: Int, x: Float) = canvas.drawDot(x, room.exactCenterY(), (6 + 4 * size) / 2f * unit, INK, paint)
-        if (!isLong) return@LiveArt dot(page.size, room.exactCenterX())
-        for (size in 0..3) {
-            val x = room.left + (12 + 25.3f * size) * unit
-            if (size == page.size) {
-                canvas.drawDot(x, room.exactCenterY(), 12 * unit, INK, paint)
-                canvas.drawDot(x, room.exactCenterY(), 9.5f * unit, PALE_SUN, paint)
-            }
-            dot(size, x)
-        }
+    /** Shows only the chosen size. All four would look like four buttons. */
+    private fun sizeOpener() = opener("Size", "Choose a size", Grid.SIZES, { page.size }, LiveArt(dp(26), dp(26)) { canvas, room ->
+        canvas.drawDot(room.exactCenterX(), room.exactCenterY(), dotDp(page.size) / 52f * room.height(), INK, Paint(Paint.ANTI_ALIAS_FLAG))
     })
+
+    /** How wide the dot of a size is. */
+    private fun dotDp(size: Int) = 6 + 5 * size
 
     /** Shows the chosen pattern or sticker. */
     private fun choiceOpener(): TrayButton {
@@ -268,6 +260,14 @@ class Tray(private val context: Context, private val page: ColoringView, private
             it.contentDescription = name
             shelfItems += it
         }
+
+    /** For the Back button. False if no grid was open and no color was being picked. */
+    fun closeOpen(): Boolean {
+        if (open == null && !page.isPicking) return false
+        page.stopPicking()
+        close()
+        return true
+    }
 
     private fun close() {
         open = null
@@ -388,7 +388,7 @@ class Tray(private val context: Context, private val page: ColoringView, private
     }
 
     private fun sizeButtons(items: MutableList<TrayItem> = shelfItems) = listOf("S", "M", "L", "XL").mapIndexed { size, name ->
-        val dot = rounded(INK, dp(20)).apply { setSize(dp(6 + 5 * size), dp(6 + 5 * size)) }
+        val dot = rounded(INK, dp(20)).apply { setSize(dp(dotDp(size)), dp(dotDp(size))) }
         TrayButton(context, name, { page.size == size }, art = dot, look = ButtonLook.SIZE) {
             page.size = size
             close()

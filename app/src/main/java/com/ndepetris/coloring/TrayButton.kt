@@ -28,7 +28,7 @@ class ButtonLook(val face: Int, val chosenFace: Int, val edge: Int, val chosenEd
     companion object {
         val CHOICE = ButtonLook(Color.WHITE, PALE_SUN, Color.TRANSPARENT, INK, 12f)
 
-        /** Opens a grid, so it always has an edge. */
+        /** Opens a grid, so it always has an edge, and an arrow that points to where the grid appears. */
         val OPENER = ButtonLook(Color.WHITE, PALE_SUN, SHELF_EDGE, INK, 12f)
 
         /** Lies on the shelf without a box, so that the characters stand out. */
@@ -105,19 +105,39 @@ class TrayButton(
         }
         gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
         setPadding(0, 0, 0, 5 * inset / 2)
-        val roomWide = w - 5 * inset
+        val arrow = if (look == ButtonLook.OPENER) dp(ARROW_DP) else 0
+        val roomWide = w - 5 * inset - arrow
         val roomHigh = h - 5 * inset - if (text.isEmpty()) 0 else lineHeight
         val fit = minOf(roomWide.toFloat() / art.intrinsicWidth, roomHigh.toFloat() / art.intrinsicHeight).let { if (isIcon) minOf(it, 1f) else it }
         val wide = (art.intrinsicWidth * fit).toInt()
         val high = (art.intrinsicHeight * fit).toInt()
-        val left = (w - wide) / 2
+        val left = (w - wide - arrow) / 2
         val top = 5 * inset / 2 + (roomHigh - high) / 2
         art.setBounds(left, top, left + wide, top + high)
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        art?.draw(canvas)
+        val art = art ?: return
+        art.draw(canvas)
+        if (look == ButtonLook.OPENER) canvas.drawArrow(art.bounds.right + dp(ARROW_DP) * 0.5f, art.bounds.exactCenterY())
+    }
+
+    /** Grids open above the tools in portrait, and to the left of them in landscape. */
+    private fun Canvas.drawArrow(x: Float, y: Float) {
+        val unit = resources.displayMetrics.density
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = INK
+            style = Paint.Style.STROKE
+            strokeWidth = 2 * unit
+            strokeCap = Paint.Cap.ROUND
+        }
+        save()
+        translate(x, y)
+        if (context.isWide) rotate(-90f)
+        drawLine(-4 * unit, 2 * unit, 0f, -2 * unit, line)
+        drawLine(0f, -2 * unit, 4 * unit, 2 * unit, line)
+        restore()
     }
 
     override fun refresh() {
@@ -143,6 +163,9 @@ class TrayButton(
     private companion object {
         /** Smaller art, such as an icon or a dot, keeps its size. */
         const val ICON_DP = 30
+
+        /** The room for the arrow beside the art. */
+        const val ARROW_DP = 12
     }
 }
 

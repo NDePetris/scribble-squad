@@ -180,6 +180,14 @@ class ColoringView(context: Context, private val lines: Bitmap, private val pain
         quietUntil = SystemClock.uptimeMillis() + quietMs
     }
 
+    /** A finger that is on the page picks nothing anymore, and doesn't paint either. */
+    fun stopPicking() {
+        picking = null
+        endTouch(quietMs = 0)
+        isPicking = false
+        invalidate()
+    }
+
     private fun isPalm(event: MotionEvent, pointer: Int): Boolean {
         val width = event.getTouchMajor(pointer)
         widestTouch = maxOf(widestTouch, width / resources.displayMetrics.density)

@@ -8,19 +8,41 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops that pull request's older run. Every run on main has its own group, so it finishes.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # Try a download up to 7 times over about a minute when a repository is busy or down, instead of 3 times over
+  # 3 seconds. After that, Gradle says a plugin "was not found", whatever went wrong. Tests are never retried.
+  # This is an internal Gradle setting, so check that it still exists when upgrading Gradle.
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7
+
 jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: gradle/actions/wrapper-validation@v6
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
+      # Keeps downloads between runs, and checks the Gradle wrapper. Only runs on main save; pull requests read.
+      - uses: gradle/actions/setup-gradle@v6
       # No signing secrets: only the debug build runs here.
       - run: ./gradlew assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest :core:test :packtool:test
+      - name: Keep the reports of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: checks-reports-${{ github.run_attempt }}
+          path: |
+            **/build/reports/
+            **/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The paint tests compare pixels, so they need Android's own drawing code. Android 9 is the older tablet's version.
   paint:
@@ -32,13 +54,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
       - name: Let the emulator use the processor directly
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Start an Android 9 emulator
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: |
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-28;default;x86_64"
@@ -46,16 +69,31 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           (yes || true) | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
-          echo no | "$tools/avdmanager" create avd --name tablet --package "$image"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd tablet -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect > emulator.log 2>&1 &
-          for try in $(seq 90); do
-            kill -0 $! || break
-            [ "$(timeout 5 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed)" = 1 ] && exit 0
-            sleep 2
-          done
-          cat emulator.log
-          exit 1
+          adb="$ANDROID_HOME/platform-tools/adb"
+          # Makes a new emulator and waits up to 3 minutes for it to start.
+          start() {
+            echo no | "$tools/avdmanager" create avd --force --name tablet --package "$image" || return 1
+            nohup "$ANDROID_HOME/emulator/emulator" -avd tablet -no-window -no-audio -no-boot-anim -no-snapshot \
+              -gpu swiftshader_indirect > "emulator-$1.log" 2>&1 &
+            emulator=$!
+            local end=$((SECONDS + 180))
+            while [ $SECONDS -lt $end ] && kill -0 "$emulator"; do
+              [ "$(timeout 5 "$adb" shell getprop sys.boot_completed)" = 1 ] && return 0
+              sleep 2
+            done
+            cat "emulator-$1.log"
+            return 1
+          }
+          if ! start 1; then
+            echo # avdmanager leaves its last line open, and GitHub only sees a warning at the start of one.
+            echo "::warning::The emulator did not start. Trying once more with a new one."
+            kill -9 "$emulator" || true
+            wait "$emulator" || true
+            "$adb" kill-server || true
+            start 2
+          fi
+          # Saved from now on, because the force-stop test clears the emulator's own log before every round.
+          nohup "$adb" logcat > logcat.txt 2>&1 &
       - run: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.actions=1000
       - name: Test the drawing controls again on a screen as large as a Fire HD 8
         run: |
@@ -72,3 +110,15 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           ./gradlew installDebug installDebugAndroidTest
           tools/force-stop-test.sh 20
+      - name: Keep the reports and logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paint-reports-${{ github.run_attempt }}
+          path: |
+            app/build/reports/
+            app/build/outputs/androidTest-results/
+            emulator-*.log
+            logcat.txt
+          if-no-files-found: ignore
+          retention-days: 14

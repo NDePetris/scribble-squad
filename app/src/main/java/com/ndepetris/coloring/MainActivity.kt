@@ -171,7 +171,8 @@ class MainActivity : Activity() {
     }
 
     private fun showSheets(found: List<ImportedSheets.Entry>) {
-        known = Catalog(builtIn, found.map(::ImportedPage))
+        val settings = settings // Pages may outlive this activity.
+        known = Catalog(builtIn, found.map { sheet -> ImportedPage(sheet) { settings.setReadable(it, false) } })
     }
 
     /** Changes the parent's own sheets on the saving thread, and then shows what is there now. */

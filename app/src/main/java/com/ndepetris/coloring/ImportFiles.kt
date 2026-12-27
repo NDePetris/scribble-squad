@@ -17,34 +17,43 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.util.UUID
 
 /** Something about a file that a parent can understand. */
 class ImportProblem(message: String) : IOException(message)
 
 /**
  * The one file that is being added. It is a copy, so that a parent can go on after Android has closed the app. It goes
- * once its sheet is finished, or when the parent leaves.
+ * once its sheet is finished, when the parent throws it away, or after a day.
+ *
+ * Each file has a folder of its own with a new name. So whatever is still finishing with an older file can't touch a
+ * newer one. Everything but [waiting] and [title] runs on the import thread.
  */
 class ImportStage(private val folder: File) {
-    private val source = File(folder, "source")
-    private val title = File(folder, "title")
-    val isWaiting get() = source.length() > 0
+    /** The name of the file that a parent can go on with. Nobody goes on with something from days ago. */
+    val waiting: String?
+        get() = folder.listFiles().orEmpty().find { it.name != UNFINISHED && isFresh(File(it, SOURCE)) }?.name
+
+    private fun isFresh(file: File) = file.length() > 0 && System.currentTimeMillis() - file.lastModified() in -DAY_MS..DAY_MS
 
     /** The name that the file had, as a first idea for the sheet's. */
-    fun title(): String = try {
-        title.readText()
+    fun title(id: String): String = try {
+        File(File(folder, id), TITLE).readText()
     } catch (_: IOException) {
         ""
     }
 
-    /** Copies no more than [most] bytes, whatever the other app says about the size. */
-    fun take(name: String, most: Long = MOST_BYTES, open: () -> InputStream) {
-        clear()
-        if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Can't make $folder")
-        val unfinished = File(folder, "source.tmp")
+    /**
+     * Copies no more than [most] bytes, whatever the other app says about the size. The file before it is forgotten
+     * first, so that a failure doesn't leave it in the new one's place.
+     */
+    fun take(name: String, most: Long = MOST_BYTES, open: () -> InputStream): String {
+        folder.listFiles().orEmpty().forEach { it.deleteRecursively() }
+        val unfinished = File(folder, UNFINISHED)
+        if (!unfinished.mkdirs()) throw IOException("Can't make $unfinished")
         try {
             open().use { from ->
-                unfinished.outputStream().use { to ->
+                File(unfinished, SOURCE).outputStream().use { to ->
                     val part = ByteArray(64 * 1024)
                     var count = 0L
                     while (true) {
@@ -57,28 +66,32 @@ class ImportStage(private val folder: File) {
                     if (count == 0L) throw ImportProblem("This file is empty.")
                 }
             }
-            title.writeText(name)
-            if (!unfinished.renameTo(source)) throw IOException("Can't rename $unfinished")
+            File(unfinished, TITLE).writeText(name)
+            val id = UUID.randomUUID().toString()
+            if (!unfinished.renameTo(File(folder, id))) throw IOException("Can't rename $unfinished")
+            return id
         } finally {
-            unfinished.delete()
+            unfinished.deleteRecursively()
         }
     }
 
-    fun clear() = listOf(source, title, File(folder, "source.tmp")).forEach { it.delete() }
-
-    /** Nobody goes on with something from days ago. */
-    fun dropOld() {
-        if (System.currentTimeMillis() - source.lastModified() > DAY_MS) clear()
+    /** Removes this file, and never another one. */
+    fun clear(id: String) {
+        File(folder, id).deleteRecursively()
     }
 
-    /** What is really in the file counts, not its name. */
-    val isPdf get() = source.inputStream().use { file -> ByteArray(5).let { file.read(it) == 5 && String(it, Charsets.US_ASCII) == "%PDF-" } }
+    /** Removes files that are too old, and what a crash has left. */
+    fun dropOld() {
+        val keep = waiting
+        folder.listFiles().orEmpty().filter { it.name != keep }.forEach { it.deleteRecursively() }
+    }
 
     /** One page of a PDF at a time, and how many pages there are. A picture has one. */
-    fun read(page: Int): Pair<GrayImage, Int> {
-        if (!isWaiting) throw ImportProblem("The file is gone. Please choose it again.")
+    fun read(id: String, page: Int): Pair<GrayImage, Int> {
+        val source = File(File(folder, id), SOURCE)
+        if (source.length() == 0L) throw ImportProblem(GONE)
         try {
-            if (isPdf) return readPdf(page)
+            if (isPdf(source)) return readPdf(source, page)
             return gray(readPicture(ImageDecoder.createSource(source))) to 1
         } catch (e: TooLargeException) {
             throw ImportProblem("This picture is too large. ${MOST_PIXELS / 1_000_000} megapixels is the most.")
@@ -86,6 +99,9 @@ class ImportStage(private val folder: File) {
             throw ImportProblem("This isn't a picture or PDF that can be read, or it is damaged.")
         }
     }
+
+    /** What is really in the file counts, not its name. */
+    private fun isPdf(source: File) = source.inputStream().use { file -> ByteArray(5).let { file.read(it) == 5 && String(it, Charsets.US_ASCII) == "%PDF-" } }
 
     private fun gray(picture: Bitmap): GrayImage {
         try {
@@ -96,7 +112,7 @@ class ImportStage(private val folder: File) {
         }
     }
 
-    private fun readPdf(number: Int): Pair<GrayImage, Int> {
+    private fun readPdf(source: File, number: Int): Pair<GrayImage, Int> {
         try {
             PdfRenderer(ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY)).use { pdf ->
                 if (pdf.pageCount == 0) throw ImportProblem("This PDF has no pages.")
@@ -117,13 +133,17 @@ class ImportStage(private val folder: File) {
         }
     }
 
-    private companion object {
-        const val MOST_BYTES = 50_000_000L
-        const val DAY_MS = 24 * 60 * 60 * 1000L
-        const val FEWEST_PIXELS = 200
+    companion object {
+        const val GONE = "The file is gone. Please choose it again."
+        private const val SOURCE = "source"
+        private const val TITLE = "title"
+        private const val UNFINISHED = "unfinished"
+        private const val MOST_BYTES = 50_000_000L
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
+        private const val FEWEST_PIXELS = 200
 
         /** A little larger than a finished page, so that scaling down keeps lines smooth. The pack tool does the same. */
-        const val PDF_LONG_EDGE = 3000f
+        private const val PDF_LONG_EDGE = 3000f
     }
 }
 
@@ -190,9 +210,9 @@ class FilePicker(private val main: MainActivity) {
 }
 
 /** Copies a file that another app offers. */
-fun ImportStage.take(file: Uri, context: android.content.Context) {
+fun ImportStage.take(file: Uri, context: android.content.Context): String {
     val name = context.contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }.orEmpty()
-    take(titleFrom(name)) { context.contentResolver.openInputStream(file) ?: throw FileNotFoundException("$file") }
+    return take(titleFrom(name)) { context.contentResolver.openInputStream(file) ?: throw FileNotFoundException("$file") }
 }
 
 /** "happy_fish-2.PNG" becomes "Happy fish 2". */

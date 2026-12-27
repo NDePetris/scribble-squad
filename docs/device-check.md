@@ -24,13 +24,13 @@ If something is blocked, try the matching setting in the Amazon Kids parent sett
 | Saved photo, child | Is the drawing in the child's Photos? | | |
 | Saved photo, parent | Is it in the parent profile's Photos? | | |
 | Camera | Open the tablet's Camera app once first, to clear any welcome screens. Then tap Camera, take a photo and accept it. Copy the line | | |
-| Section finder | Do the camera check first. Then tap Sections and wait, up to a few minutes. Copy the line | | |
+| Memory for adding sheets | Do the camera check first. Then go back to the parent area, tap **Memory check** near the end and leave the tablet alone, up to ten minutes. Take a photo of the line above the button | | |
 | Settings changed | Any parent setting you changed to make something work | | |
 | Anything odd | | | |
 
 "OK" means it worked. "FAILED" gives the reason. "CLOSED without a picture" means nothing came back, so note whether the camera or picker opened at all. "INTERRUPTED" means the check never finished, so it says nothing about the tablet. Run it again.
 
-"Sections" finds the parts to color on the largest page there is, and on the photo from the camera check. "Java up to 80 of 192 MB" means it used at most 80 of the 192 MB that this tablet allows one app. "Whole app" is all its memory before and at the most. **Neither may say OUT OF MEMORY. Java should stay under three quarters of what is allowed.** The June 2022 tablet is the one that decides.
+The memory check adds up to three sheets by itself, one after another, and deletes them again. It goes through the real screens: it opens and turns a picture, finds the parts to color, changes Lines and Gaps, marks parts, zooms and saves. The first and last picture are the kind that needs the most memory. If there is a photo from the camera check, it comes between them. The numbers are the most that Java and the whole app used in each part. **It must say OK, and Java should stay under three quarters of what it may use.** "WAS LOW" means Android was running out of memory, so note that. If it says that the app was closed, it was too much for the tablet. The June 2022 tablet is the one that decides.
 
 "Decoded" means the app read the whole image, not only its size. The camera check asks for a full-size photo, written to the app's own storage, which is what release 1.1 needs.
 
@@ -112,6 +112,6 @@ In the parent area, turn on **Show the numbers while coloring and replaying**. I
 | Kaleidoscope drawing or undo | Release 1.3 waits. It gets four copies instead of six |
 | Fill in the Art Studio | Release 1.3 goes ahead without the Fill tool on those sheets |
 | Save photo or Photo | If a second try and the Amazon Kids settings don't help, turn off **Photo button** in the parent area of that tablet. Version 1 can go ahead without it |
-| Section finder | Release 1.1 waits. Sheets that parents add get a smaller size |
+| Memory for adding sheets | Release 1.1 waits. Sheets that parents add get a smaller size |
 | Camera or file picker | Version 1 is unaffected. Release 1.1 can't use it in the child's profile. Packs still work |
 | Download | V1 is unaffected, because packs ship inside the app |

@@ -117,11 +117,28 @@ class ParentScreen(main: MainActivity) : Screen(main) {
         addView(ScrollView(main).apply { addView(content) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
     }
 
-    private class Found(val space: PictureStore.Space, val withoutSheet: List<PictureStore.Entry>)
+    private class Found(val space: PictureStore.Space, val withoutSheet: List<PictureStore.Entry>, val damagedSheets: Int)
 
-    override fun refresh() = main.load({ Found(main.store.space(), (main.store.pictures() + main.store.trashed()).filter { it.info.sheet.id !in main.pages }) }, ::build)
+    /** The file that the parent can go on with, as this screen shows it. */
+    private var waiting: String? = null
+    private var isBuilt = false
+
+    override fun refresh() {
+        main.load({ Found(main.store.space(), (main.store.pictures() + main.store.trashed()).filter { it.info.sheet.id !in main.pages }, main.sheets.damaged()) }, ::build)
+        val doubtful = unreadable()
+        MainActivity.importThread.execute {
+            main.stage.dropOld()
+            val fine = doubtful.filter { it.canBeRead() }
+            fine.forEach { main.settings.setReadable(it.id, true) }
+            main.runOnUiThread { if (main.screen === this && isBuilt && (fine.isNotEmpty() || main.stage.waiting != waiting)) refresh() }
+        }
+    }
+
+    private fun unreadable() = settings.unreadableSheets.let { ids -> main.catalog.imported.filter { it.id in ids } }
 
     private fun build(found: Found) = content.run {
+        isBuilt = true
+        waiting = main.stage.waiting
         removeAllViews()
         if (found.withoutSheet.isNotEmpty()) {
             title("Pictures without a sheet")
@@ -129,12 +146,19 @@ class ParentScreen(main: MainActivity) : Screen(main) {
             if (others.isNotEmpty()) text("${pictures(others.size)} can't be shown, because this version of the app doesn't have the pack: ${others.distinct().joinToString()}. Nothing is lost. They come back with a version that has it.")
             if (own.isNotEmpty()) text("${pictures(own.size)} can't be shown, because a sheet that you added can't be read. The files of both are kept.")
         }
+        val unreadable = unreadable()
+        if (unreadable.isNotEmpty() || found.damagedSheets > 0) {
+            title("Sheets that can't be read")
+            if (unreadable.isNotEmpty()) text("The files of ${unreadable.joinToString { "\"${it.title}\"" }} are damaged. Nothing was deleted. To color it anew, add it again, and hide the damaged one.")
+            if (found.damagedSheets > 0) text("${if (found.damagedSheets == 1) "1 sheet" else "${found.damagedSheets} sheets"} that you added can't be shown at all, because its files are damaged. They are kept.")
+        }
         title("My Sheets")
         text("Add coloring pages of your own. They are only on this tablet. If the app is uninstalled or its data is cleared, they are gone, like the pictures.")
-        if (main.stage.isWaiting) {
+        val file = waiting
+        if (file != null) {
             addView(main.row(
                 main.button("Go On Adding", R.drawable.ic_plus, SUN) { main.show(FrameScreen(main)) },
-                main.button("Throw Away", R.drawable.ic_trash) { MainActivity.importThread.execute { main.stage.clear(); main.runOnUiThread(::refresh) } },
+                main.button("Throw Away", R.drawable.ic_trash) { MainActivity.importThread.execute { main.stage.clear(file); main.runOnUiThread(::refresh) } },
             ), WRAP, WRAP)
             text("A sheet isn't finished yet.")
         } else {
@@ -163,6 +187,9 @@ class ParentScreen(main: MainActivity) : Screen(main) {
         title("Tablet test")
         text("For trying the app on the Fire tablets. It goes away after the family trial.")
         switch("Show the numbers while coloring and replaying", settings.isTesting) { settings.isTesting = it }
+        text("Memory for adding sheets: ${ImportCheck.result(main)}")
+        if (file == null) addView(main.button("Memory check", R.drawable.ic_show) { ImportCheck(main).start() }, WRAP, WRAP)
+        space()
         addView(main.button("Tablet check", R.drawable.ic_show) { main.startActivity(Intent(main, CheckActivity::class.java)) }, WRAP, WRAP)
     }
 

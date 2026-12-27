@@ -10,6 +10,7 @@ import com.ndepetris.coloring.core.SectionMap
 import com.ndepetris.coloring.core.Sheet
 import com.ndepetris.coloring.core.SheetKind
 import com.ndepetris.coloring.core.SheetProcessor
+import java.io.IOException
 import org.json.JSONObject
 
 /** One sheet that can be colored. Its [id] stays the same forever, because pictures remember it. */
@@ -51,11 +52,31 @@ private class BuiltInPage(id: String, title: String, width: Int, height: Int, ki
     }
 }
 
-/** A sheet that a parent has added on this tablet. */
-class ImportedPage(val sheet: ImportedSheets.Entry) : Page(sheet.id, sheet.title, sheet.width, sheet.height, SheetKind.LINES) {
-    override fun loadLines() = alphaBitmap(sheet.readLines(), width, height)
-    override fun loadPreview() = GrayImage(sheet.thumbWidth, sheet.thumbHeight, sheet.readThumb()).toBitmap()
-    override fun loadSections() = sheet.readSections()
+/**
+ * A sheet that a parent has added on this tablet. Its files are only unpacked when they are needed, so damage may show
+ * late. [noteDamage] then hears about it, on whatever thread that was.
+ */
+class ImportedPage(val sheet: ImportedSheets.Entry, private val noteDamage: (String) -> Unit = {}) : Page(sheet.id, sheet.title, sheet.width, sheet.height, SheetKind.LINES) {
+    override fun loadLines() = alphaBitmap(noted { sheet.readLines() }, width, height)
+    override fun loadPreview() = GrayImage(sheet.thumbWidth, sheet.thumbHeight, noted { sheet.readThumb() }).toBitmap()
+    override fun loadSections() = noted { sheet.readSections() }
+
+    private fun <T> noted(read: () -> T): T = try {
+        read()
+    } catch (e: IOException) {
+        noteDamage(id)
+        throw e
+    }
+
+    /** Unpacks all of it. Only for a sheet that has failed before. */
+    fun canBeRead() = try {
+        sheet.readThumb()
+        sheet.readLines()
+        sheet.readSections()
+        true
+    } catch (_: IOException) {
+        false
+    }
 }
 
 /** Everything that can be colored. It is made anew when a parent adds or changes a sheet. */

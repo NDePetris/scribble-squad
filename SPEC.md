@@ -181,10 +181,10 @@ Rules that protect finished work:
 In the parent area, a parent picks a PNG, JPG, WebP, HEIC or PDF file, frames the page, checks its sections, names it and adds it. It then is in **My Sheets**, the first of the coloring packs, and works like any other sheet. All of this stays on the tablet: if the app is uninstalled or its data is cleared, these sheets are lost with the pictures.
 
 - **The section finder is the same as the pack tool's.** Its results must never change, because people have approved sheets that it made. `SameResultTest` guards that, and that the largest page needs less than 80 MB. The app doesn't ask Android for a large heap.
-- **What the parent sees is what is saved.** The review shows the page at its final size, never a smaller one, because that has other sections. After a change of the settings, Add is off until the page fits them again.
+- **What the parent sees is what is saved.** The review shows the page at its final size, never a smaller one, because that has other sections. After a change of the settings, Add is off until the page fits them again. The page from before is given up first, because two at once need too much memory. Until the new one is ready, a small, pale copy stays on screen.
 - The parent can switch between the original and the tinted sections, zoom, tap a section to see how far it goes, find more or fewer lines, close more or fewer gaps, and reset both. There are no tools for repairing lines.
 - Files are read on their own thread, one at a time, never on the saving thread. What is really in a file counts, not its name. The most is 50 MB and 50 megapixels. Big pictures are made smaller while they are read, and a PDF is drawn one page at a time.
-- The app works on a copy of the file. It is deleted when the sheet is added, when the parent throws it away, or after a day. Until then the parent can go on with it.
+- The app works on a copy of the file. It is deleted when the sheet is added, when the parent throws it away, or after a day, which the app checks whenever the parent area opens. Until then the parent can go on with it. Each copy has its own name, so finishing one sheet never deletes the file of the next.
 - The parent area stays open for the answer of the file picker, but for nothing else, and for ten minutes at most. If somebody starts the app anew, or Android has closed it, the PIN comes first.
 
 **Files**
@@ -194,7 +194,7 @@ Each sheet is one folder in `my-sheets`, named with a random ID. There is no lis
 - `sheet.properties` has the format, sizes, date and checksums. `lines.gz`, `sections.gz` and `thumb.gz` hold one number per pixel, like the files of a pack. None of the four ever changes. Changed art is a new sheet.
 - `about.properties` has the name and whether children see the sheet. If it is lost, the sheet is still there.
 - A sheet is written to a folder with another name, read back, and renamed in one step. What a crash leaves behind is removed at the next start.
-- Reading unpacks no more than the page needs and compares the checksums. A sheet that can't be read is left out, but its files and pictures stay.
+- Reading unpacks no more than the page needs and compares the checksums. That happens only when a sheet is needed, never for all of them at the start. If the packed files turn out to be damaged, the app remembers the sheet, and the parent area names it until it can be read again. A sheet without readable facts is left out, and the parent area counts it. The files and pictures of both stay.
 - No built-in pack can be called `my-sheets`. The app and the pack tool refuse it.
 
 **Hiding and deleting**

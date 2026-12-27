@@ -97,6 +97,11 @@ private fun View.fitted(pageWidth: Int, pageHeight: Int): RectF {
 class SheetView(context: Context) : View(context) {
     private var found: ReviewScreen.Found? = null
     private var touched: Bitmap? = null
+
+    /** A small copy of the page from before, while a new one is worked out. */
+    private var faded: Bitmap? = null
+    private var pageWidth = 0
+    private var pageHeight = 0
     internal var section = 0
         private set
     var isOriginal = false
@@ -109,6 +114,7 @@ class SheetView(context: Context) : View(context) {
     private var moveX = 0f
     private var moveY = 0f
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val pale = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 90 }
     private val ink = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
     private val mark = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = SEA }
     private val paper = Paint().apply { color = Color.WHITE }
@@ -142,13 +148,46 @@ class SheetView(context: Context) : View(context) {
     /** Keeps the zoom, so that a parent sees what a changed setting did. */
     fun show(page: ReviewScreen.Found) {
         found = page
+        faded = null
+        pageWidth = page.page.width
+        pageHeight = page.page.height
         touch(0)
     }
 
-    private fun touch(number: Int) {
-        section = number
+    /** Gives back the memory of the page at once, and keeps a small copy to look at. */
+    fun fade() {
+        val old = found ?: return
+        val small = withMemory { Bitmap.createScaledBitmap(old.tinted, maxOf(1, pageWidth / 3), maxOf(1, pageHeight / 3), true) }
+        clear()
+        faded = small
+    }
+
+    fun clear() {
+        touch(0)
+        found?.let { listOf(it.tinted, it.original) }?.forEach(Bitmap::recycle)
+        found = null
+        faded = null
+        invalidate()
+    }
+
+    /** Marks one section. 0 marks none. */
+    internal fun touch(number: Int) {
         val page = found?.page
-        touched = if (number == 0 || page == null) null else alphaBitmap(ByteArray(page.sections.size) { if (page.sections[it] == number.toShort()) -1 else 0 }, page.width, page.height)
+        touched?.recycle()
+        touched = if (number == 0 || page == null) null else withMemory { alphaBitmap(ByteArray(page.sections.size) { if (page.sections[it] == number.toShort()) -1 else 0 }, page.width, page.height) }
+        section = if (touched == null) 0 else number
+        invalidate()
+    }
+
+    /** Both are only for looking, so without memory they are left out. */
+    private fun withMemory(make: () -> Bitmap) = try {
+        make()
+    } catch (_: OutOfMemoryError) {
+        null
+    }
+
+    internal fun zoomTo(to: Float) {
+        zoom = to
         invalidate()
     }
 
@@ -162,20 +201,22 @@ class SheetView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val found = found ?: return
-        val page = found.page
-        val fit = fitted(page.width, page.height)
+        val found = found
+        if (found == null && faded == null) return
+        val fit = fitted(pageWidth, pageHeight)
         val reachX = maxOf(0f, (fit.width() * zoom - width) / 2 + dp(24))
         val reachY = maxOf(0f, (fit.height() * zoom - height) / 2 + dp(24))
         moveX = if (zoom == 1f) 0f else moveX.coerceIn(-reachX, reachX)
         moveY = if (zoom == 1f) 0f else moveY.coerceIn(-reachY, reachY)
-        where.setScale(fit.width() / page.width, fit.width() / page.width)
+        where.setScale(fit.width() / pageWidth, fit.width() / pageWidth)
         where.postTranslate(fit.left, fit.top)
         where.postScale(zoom, zoom, width / 2f, height / 2f)
         where.postTranslate(moveX, moveY)
         canvas.concat(where)
-        if (isOriginal) {
-            canvas.drawRect(0f, 0f, page.width.toFloat(), page.height.toFloat(), paper)
+        if (found == null) {
+            faded?.let { canvas.drawBitmap(it, null, RectF(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat()), pale) }
+        } else if (isOriginal) {
+            canvas.drawRect(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat(), paper)
             canvas.drawBitmap(found.original, 0f, 0f, ink)
         } else {
             canvas.drawBitmap(found.tinted, 0f, 0f, smooth)

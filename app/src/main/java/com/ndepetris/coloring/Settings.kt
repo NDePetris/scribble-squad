@@ -26,6 +26,19 @@ class Settings(context: Context) {
         get() = saved.getBoolean("testing", false)
         set(value) = saved.edit().putBoolean("testing", value).apply()
 
+    /**
+     * The parent's own sheets whose files couldn't be read, by ID. It lasts, because a child usually finds that out, and
+     * the parent looks later. The parent area reads them again and forgets those that work.
+     */
+    val unreadableSheets: Set<String> get() = saved.getStringSet("unreadableSheets", null).orEmpty()
+
+    /** Any thread may call this. */
+    fun setReadable(sheet: String, isReadable: Boolean) = synchronized(LOCK) {
+        val before = unreadableSheets
+        val after = if (isReadable) before - sheet else before + sheet
+        if (after != before) saved.edit().putStringSet("unreadableSheets", after).apply()
+    }
+
     /** The colors that a child has mixed, the newest first. */
     val mixedColors: List<Int> get() = saved.getString("mixedColors", null).orEmpty().split(' ').mapNotNull(String::toIntOrNull)
 
@@ -35,6 +48,7 @@ class Settings(context: Context) {
     companion object {
         const val NAME = "settings"
         const val MOST_MIXED = 12
+        private val LOCK = Any()
     }
 }
 

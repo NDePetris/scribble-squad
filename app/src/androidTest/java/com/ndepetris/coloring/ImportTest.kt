@@ -12,12 +12,15 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Log
 import android.view.View
+import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ndepetris.coloring.core.GrayImage
 import com.ndepetris.coloring.core.ImportedSheets
 import com.ndepetris.coloring.core.SheetProcessor
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.zip.CRC32
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -183,7 +186,7 @@ class ImportTest {
         val screen = review()
         val first = screen.found!!
         assertTrue(isOn("Add"))
-        app.onScreen { repeat(2) { app.find("Close More")!!.performClick() }; assertFalse("the page doesn't fit the settings", app.find("Add")!!.isEnabled) }
+        app.onScreen { repeat(2) { app.find("Close More")!!.performClick() }; assertFalse("the page doesn't fit the settings", app.find("Add")!!.isEnabled); assertNull("the old page is gone before the new one is made", screen.found) }
         app.waitFor("the new page", FINDING) { screen.found?.takeIf { it !== first } }
         assertEquals("several taps make one page", 8, screen.found!!.settings.gapBridge)
         tapWhenOn("Reset")
@@ -215,9 +218,9 @@ class ImportTest {
         )
         val messages = bad.map { (name, bytes) ->
             choose(File(files, name).apply { writeBytes(bytes) })
-            app.waitFor("a message about $name") { app.all<android.widget.TextView>().find { it.isShown && (it.text.endsWith(".") && !it.text.startsWith("Drag")) } }
+            app.waitFor("a message about $name") { app.all<TextView>().find { it.isShown && (it.text.endsWith(".") && !it.text.startsWith("Drag")) } }
             assertFalse(name, isOn("Next"))
-            app.onScreen { app.all<android.widget.TextView>().first { it.isShown && it.text.endsWith(".") }.text.toString().also { app.main.goHome() } }
+            app.onScreen { app.all<TextView>().first { it.isShown && it.text.endsWith(".") }.text.toString().also { app.main.goHome() } }
         }
         val damaged = "This isn't a picture or PDF that can be read, or it is damaged."
         assertEquals(listOf(damaged, damaged, "This PDF can't be read. It may be damaged.", "This picture is too large. 50 megapixels is the most.", "This file is empty."), messages)
@@ -269,13 +272,13 @@ class ImportTest {
         app.waitFor("the review") { app.main.screen as? ReviewScreen }
         context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         app.waitFor("Home in the background") { app.main.screen as? HomeScreen }
-        assertTrue(app.main.stage.isWaiting)
+        assertTrue(app.main.stage.waiting != null)
         app.waitFor("the background") { if (app.main.window.decorView.visibility != View.VISIBLE) true else null }
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         app.waitFor("the app") { if (app.main.hasWindowFocus()) true else null }
 
         // An answer to a question from before Android closed the app doesn't open the parent area either.
-        MainActivity.importThread.submit { app.main.stage.clear() }.get()
+        MainActivity.importThread.submit { app.main.stage.waiting?.let(app.main.stage::clear) }.get()
         app.onScreen { app.main.picker.answer(2, Activity.RESULT_OK, file) }
         app.waitFor("the message") { app.find("Your file is ready. Open the parent area to go on.") }
         assertTrue(app.main.screen is HomeScreen)
@@ -304,6 +307,99 @@ class ImportTest {
         app.onScreen { app.all<CropView>().single().area.set(0f, 0f, 0.5f, 1f) }
         val half = review().found!!.page
         assertTrue("less than all: ${half.sectionCount}", half.sectionCount < 5)
+    }
+
+    private fun isSaid(part: String) = app.all<TextView>().any { it.isShown && part in it.text }
+
+    @Test
+    fun anOlderSheetNeverTakesTheNextFileWithIt() {
+        choose(image("first.png", 3))
+        val screen = review()
+        // Storage is busy, so the first sheet is still being saved when the parent leaves and chooses another file.
+        val goOn = CountDownLatch(1)
+        val busy = MainActivity.savingThread.submit { goOn.await() }
+        val waitingWork = MainActivity.savingThread.queue.size
+        try {
+            app.onScreen { screen.finish("First") }
+            app.waitFor("the sheet in the queue") { if (MainActivity.savingThread.queue.size > waitingWork) true else null }
+            app.onScreen { app.main.goHome() }
+            choose(image("second.png", 2))
+            app.waitFor("the second page") { app.find("Next")?.takeIf { it.isEnabled } }
+        } finally {
+            goOn.countDown()
+        }
+        busy.get()
+        app.waitFor("the first sheet") { app.main.catalog.imported.singleOrNull() }
+        MainActivity.importThread.submit {}.get()
+        app.onScreen { }
+        assertTrue("the first sheet doesn't open anything", app.main.screen is FrameScreen)
+        val second = app.main.stage.waiting
+        assertEquals("the second file is still there", (app.main.screen as FrameScreen).source, second)
+        // Also after Android has closed the app, which only leaves the files.
+        assertEquals(600, MainActivity.importThread.submit<Int> { ImportStage(File(context.cacheDir, "import")).read(second!!, 0).first.width }.get())
+        review()
+        tapWhenOn("Add")
+        confirm { (app.main.screen as ReviewScreen).question }
+        app.waitFor("both sheets") { app.main.catalog.imported.takeIf { it.size == 2 } }
+        app.waitFor("the parent area") { app.main.screen as? ParentScreen }
+        assertTrue("its own file goes", stageIsEmpty())
+    }
+
+    @Test
+    fun theParentHearsAboutADamagedSheet() {
+        val page = add(image("sheet.png", 2), "Little Cat")
+        val file = File(context.filesDir, "${page.id}/sections.gz")
+        val whole = file.readBytes()
+        file.writeBytes(whole.copyOf().also { for (i in it.size / 2 until it.size) it[i] = 0 })
+        app.onScreen { app.main.goHome(); app.main.show(ParentScreen(app.main)) }
+        app.waitFor("the parent area") { app.find("Change My Sheets") }
+        assertFalse("nobody has read it yet", isSaid("Little Cat"))
+        app.onScreen { app.main.goHome() }
+        app.tap("My Sheets")
+        app.tap("Little Cat")
+        app.waitFor("the message") { app.find("This picture can't be opened right now.") }
+        // It lasts until the parent looks, whenever that is.
+        assertEquals(setOf(page.id), Settings(context).unreadableSheets)
+        app.onScreen { app.main.goHome(); app.main.show(ParentScreen(app.main)) }
+        app.waitFor("the sheet's name") { if (isSaid("\"Little Cat\"")) true else null }
+        MainActivity.importThread.submit {}.get()
+        app.onScreen { app.main.show(MySheetsScreen(app.main)) }
+        app.waitFor("the mark on its card") { app.find("Can't be read") }
+        assertTrue("nothing is deleted", file.exists())
+
+        file.writeBytes(whole)
+        app.onScreen { app.main.back() }
+        app.waitFor("the end of the warning") { if (app.find("Change My Sheets") != null && !isSaid("Little Cat")) true else null }
+        assertEquals(emptySet<String>(), Settings(context).unreadableSheets)
+    }
+
+    @Test
+    fun anOldFileIsGoneWhenTheParentComesBack() {
+        choose(image("sheet.png", 2))
+        app.waitFor("the page") { app.find("Next")?.takeIf { it.isEnabled } }
+        app.onScreen { app.main.goHome(); app.main.show(ParentScreen(app.main)) }
+        app.waitFor("the file") { app.find("Go On Adding") }
+        app.onScreen { app.main.goHome() }
+        // The app has been open the whole time.
+        val source = File(context.cacheDir, "import/${app.main.stage.waiting}/source")
+        assertTrue(source.setLastModified(System.currentTimeMillis() - 25 * 60 * 60 * 1000))
+        app.onScreen { app.main.show(ParentScreen(app.main)) }
+        app.waitFor("another try") { app.find("Add a File") }
+        assertTrue(stageIsEmpty())
+    }
+
+    /** The same check that runs on the tablets: several of the largest imports in a row, with every change a parent can make. */
+    @Test
+    fun severalImportsInARowFit() {
+        app.onScreen { app.main.show(ParentScreen(app.main)); ImportCheck(app.main).start() }
+        app.waitFor("the end of the check", 900) { if (ImportCheck.isRunning) null else true }
+        app.onSavingThread { }
+        app.onScreen { }
+        val result = ImportCheck.result(context)
+        Log.i("ScribbleSquad", "Memory check: $result")
+        assertTrue(result, result.startsWith("OK: 2 sheets added"))
+        assertEquals("the test sheets are gone", 0, app.main.catalog.imported.size)
+        assertTrue(stageIsEmpty())
     }
 
     /** The section finder must fit into what this device allows one app, without asking for more. */

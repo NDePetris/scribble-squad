@@ -47,6 +47,7 @@ class StickerTest {
     private fun stick(x: Float, y: Float) {
         page.startStroke(x, y, 0)
         page.finishStroke()
+        page.settle()
     }
 
     private fun stroke(tool: Tool, color: Int, vararg points: Float, inside: Boolean = false, finish: Boolean = true) {
@@ -77,8 +78,7 @@ class StickerTest {
         assertArrayEquals("a second finger takes it away", blank, shot())
         assertFalse(painting.canUndo)
 
-        page.startStroke(300f, 300f, 0)
-        page.finishStroke()
+        stick(300f, 300f)
         val stuck = shot()
         assertEquals(Color.RED, stuck.at(300, 300))
         assertEquals("stay inside doesn't cut it", Color.RED, stuck.at(340, 290))

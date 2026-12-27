@@ -88,7 +88,16 @@ The tools should feel different from one another, so choosing a marker over a pe
 | Pattern brush | Glitter, rainbow, stripes, dots, stars, hearts, checks, zigzag, waves, flowers, paws | The pattern is fixed to the page, so separate strokes line up |
 | Fill | Solid color or any pattern | Replaces all paint in the tapped section, also below stickers |
 | Eraser | Removes paint, and parts of stickers, along its path | Never removes the printed lines. One stroke is one undo step for both |
-| Stickers | 24 color stickers, and 12 stamps in the chosen color | Follows the finger, and sticks where it lifts. Always lies above the paint and the printed lines, and above older stickers. Only the eraser changes it later. It can't be moved, turned or resized. Stickers and Stamps are two groups of the same tool |
+| Stickers | 24 color stickers, and 12 stamps in the chosen color | Follows the finger, and stays loose where it lifts. While it is loose, a finger can move it, and a handle beside one corner resizes and turns it. It settles with the next sticker, another tool, size, color or sticker, and when the child leaves. Always lies above the paint and the printed lines, and above older stickers. Once settled, only the eraser changes it. Stickers and Stamps are two groups of the same tool |
+
+**A loose sticker.** Only the newest sticker can be changed, and only until it settles.
+
+- It is 96 to 768 page pixels wide and turns freely, but snaps when it is within 5 degrees of upright. Its middle stays on the page.
+- A tap anywhere on the page places the next sticker, also a quick one on the loose sticker, so many can be placed fast. Two fingers still zoom and move the page.
+- Undo settles it and takes it back, and Redo brings it back settled. Redo is off while a sticker is loose.
+- Turning the tablet, hiding the tools and opening a grid leave it loose.
+- It is saved once, when it settles. A crash loses it, and nothing else.
+- The outline and handle are only on the screen. A mirror or kaleidoscope repeats the sticker while it changes, but not these.
 
 **Stay inside.** When it is on, paint lands only in the section where the stroke began. A stroke that starts on a line uses the nearest section. This applies to every brush and to erasing paint. Stickers are never cut off at a section, and the eraser takes them off along its whole path.
 
@@ -199,7 +208,7 @@ In this order, saving must: never lose a whole picture, never interrupt coloring
 
 Every picture is one folder in the app's private storage. A sheet can have any number of pictures. The folder appears with the first stroke.
 
-- `actions-<baseline>.log` holds every stroke, fill, erase, undo, redo and change of the lines-on-top setting, with the brush version, all positions and their timing. It only grows. The baseline is 0 for a log that starts from a blank page. A log that starts from saved paint names that paint.
+- `actions-<baseline>.log` holds every stroke, fill, erase, undo, redo and change of the lines-on-top setting, with the brush version, all positions and their timing. A sticker that is upright and in one of the four sizes is saved with its size, and any other one with its width and angle. It only grows. The baseline is 0 for a log that starts from a blank page. A log that starts from saved paint names that paint.
 - `paint-<number>.bin` holds the exact paint, without the lines, after the action with that number. Stickers are pixels too, in a second layer of tiles, numbered after the page's. A paint file with stickers is format 2 (`SSP2`). Without any it stays format 1 (`SSP1`), as before release 1.2. The app keeps the newest two, and the one that the current log starts from. Older paint is deleted, even if an old log started from it.
 - Both files start with what the picture is: sheet ID and version, page size, checksum of the sections, creation date and the lines-on-top setting. There is no separate file for this that could be lost or disagree. The date a picture was last colored is the date of its newest file.
 - `preview-<revision>.webp` is a small picture for the galleries. The revision changes with every saved action, so an outdated preview is noticed and made again from the paint. That happens on its own thread and never holds up the action log. Strokes that only the log has show up in it after the next saved paint. Repeating them for a small picture would be too slow.

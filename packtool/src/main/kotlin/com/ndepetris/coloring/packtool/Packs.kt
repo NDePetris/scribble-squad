@@ -126,7 +126,8 @@ private fun buildPack(folder: File, id: String, output: File) {
             FinishedPage.read(target).also { if (it.digest != approved) throw Problem("$target wasn't written right") }
         }
         val title = sheet.notes["title"] ?: throw Problem("${sheet.name} has no title")
-        pages[name] = """    { "id": "$id/$name", "title": ${quote(title)}, "width": ${page.width}, "height": ${page.height}, "sections": ${page.sectionCount} }"""
+        val shownIn = sheet.notes["shownIn"]?.let { ", \"shownIn\": ${quote(it)}" }.orEmpty()
+        pages[name] = """    { "id": "$id/$name", "title": ${quote(title)}, "width": ${page.width}, "height": ${page.height}, "sections": ${page.sectionCount}$shownIn }"""
     }
     val lost = output.listFiles().orEmpty().filter { it.isDirectory && it.name !in pages && !it.name.endsWith(".tmp") }
     if (lost.isNotEmpty()) throw Problem("${lost.map { it.name }} of $id are finished, but have no approved sheet anymore. Pictures may need them")

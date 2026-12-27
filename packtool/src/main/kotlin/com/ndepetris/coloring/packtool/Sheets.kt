@@ -83,7 +83,7 @@ fun findSheets(folder: File): List<Sheet> = folder.walkTopDown()
     .toList()
 
 /** Not settings, but notes for making packs. Where a sheet comes from and what it may be used for stays on the computer. */
-private val NOTES = setOf("id", "title", "approved", "source", "rights")
+private val NOTES = setOf("id", "title", "approved", "source", "rights", "shownIn")
 
 fun readProperties(file: File): Map<String, String> {
     if (!file.exists()) return emptyMap()

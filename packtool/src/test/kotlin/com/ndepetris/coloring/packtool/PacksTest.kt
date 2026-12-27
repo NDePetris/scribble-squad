@@ -108,6 +108,31 @@ class PacksTest {
         assertContains(assertFailsWith<Problem> { build() }.message!!, "[zoo]")
     }
 
+    @Test
+    fun `a sheet can move to another pack and keeps its ID and files`() {
+        approve(sheets, listOf(code("cat"), code("dog")))
+        build()
+        makeApk()
+        checkRelease(apk, null, packs, manifest)
+        val before = bytes() - "zoo/pack.json"
+        File(sheets, "cat.png.properties").appendText("shownIn=farm\n")
+        build()
+        assertContains(packJson(), Regex("\"id\": \"zoo/cat\".*\"shownIn\": \"farm\""))
+        assertEquals(before, bytes() - "zoo/pack.json")
+        makeApk()
+        assertContains(assertFailsWith<Problem> { checkRelease(apk, manifest, packs, null) }.message!!, "zoo/cat is shown in farm, which isn't in the app")
+
+        val farm = File(sheets.parentFile, "farm").apply { mkdirs() }
+        File(farm, "pack.properties").writeText("id=farm\ntitle=Farm\n")
+        File(sheets, "dog.png").copyTo(File(farm, "dog.png"))
+        File(sheets, "dog.png.properties").copyTo(File(farm, "dog.png.properties"))
+        build()
+        makeApk()
+        checkRelease(apk, manifest, packs, null)
+        File(sheets, "cat.png.properties").appendText("shownIn=zoo\n")
+        assertContains(assertFailsWith<Problem> { build() }.message!!, "needs no \"shownIn\"")
+    }
+
     private fun makeApk(change: (String, ByteArray) -> ByteArray? = { _, bytes -> bytes }) = ZipOutputStream(apk.outputStream()).use { zip ->
         for (file in packs.walk().filter { it.isFile }) {
             val name = file.relativeTo(packs).invariantSeparatorsPath

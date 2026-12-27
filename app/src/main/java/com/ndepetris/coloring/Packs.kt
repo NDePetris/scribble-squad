@@ -10,8 +10,11 @@ import com.ndepetris.coloring.core.SheetKind
 import com.ndepetris.coloring.core.SheetProcessor
 import org.json.JSONObject
 
-/** One sheet of a pack. Its files are in a folder named like the last part of [id]. */
-class Page(val id: String, val title: String, val width: Int, val height: Int, val kind: SheetKind, private val assets: AssetManager) {
+/**
+ * One sheet of a pack. Its files are in the folder that [id] names. If the sheet has moved, children find it in the pack
+ * [shownIn]. The ID stays, because pictures remember it.
+ */
+class Page(val id: String, val title: String, val width: Int, val height: Int, val kind: SheetKind, val shownIn: String?, private val assets: AssetManager) {
     private val folder = "packs/$id"
 
     /** How dark the printed line is at each pixel. */
@@ -43,6 +46,12 @@ class Page(val id: String, val title: String, val width: Int, val height: Int, v
  */
 class Pack(val id: String, val title: String, val isRetired: Boolean, val pages: List<Page>)
 
+/** Puts each moved sheet at the end of its new pack. If that pack is missing, the sheet stays where it was. */
+internal fun List<Pack>.withMovedPages(): List<Pack> {
+    val moved = flatMap { it.pages }.filter { page -> any { it.id == page.shownIn } }
+    return map { pack -> Pack(pack.id, pack.title, pack.isRetired, pack.pages - moved + moved.filter { it.shownIn == pack.id }) }
+}
+
 /**
  * The packs inside the app. SPEC.md describes `pack.json`. The pack tool refuses to release a damaged one. If one gets
  * here all the same, only its own sheets are missing, and the parent area names it once a picture needs it.
@@ -53,7 +62,7 @@ fun loadPacks(assets: AssetManager): List<Pack> = assets.list("packs").orEmpty()
     } catch (e: Exception) { // Also an IllegalArgumentException, or whatever else a damaged file leads to.
         null.also { Log.e("ScribbleSquad", "The pack $name can't be read", e) }
     }
-}
+}.withMovedPages()
 
 internal fun readPack(name: String, json: String, assets: AssetManager): Pack {
     val pack = JSONObject(json)
@@ -67,7 +76,7 @@ internal fun readPack(name: String, json: String, assets: AssetManager): Pack {
         List(pages.length()) { i ->
             val page = pages.getJSONObject(i)
             val sizes = 1..SheetProcessor.LONG_EDGE
-            Page(page.getString("id"), page.getString("title"), page.getInt("width"), page.getInt("height"), kindOf(page), assets).also {
+            Page(page.getString("id"), page.getString("title"), page.getInt("width"), page.getInt("height"), kindOf(page), if (page.has("shownIn")) page.getString("shownIn") else null, assets).also {
                 // A page of another pack would take the place of the real one.
                 require(it.id.startsWith("$name/") && it.width in sizes && it.height in sizes) { "${it.id} is damaged" }
             }

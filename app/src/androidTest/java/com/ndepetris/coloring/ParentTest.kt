@@ -139,6 +139,18 @@ class ParentTest {
         assertFalse(app.main.packs.single { it.id == "generated" }.isRetired)
     }
 
+    @Test
+    fun aMovedSheetKeepsItsIdAndIsStartedFromItsNewPack() {
+        val assets = instrumentation.context.assets
+        fun pack(id: String, more: String, page: String) =
+            readPack(id, """{ "format": 1, "id": "$id", "title": "Pack", $more "pages": [ { "id": "$id/one", "title": "One", "width": 300, "height": 400 }, { "id": "$id/two", "title": "Two", "width": 300, "height": 400 $page } ] }""", assets)
+        fun List<Pack>.pages() = withMovedPages().map { pack -> pack.pages.map { it.id } }
+        val farm = pack("farm", "\"retired\": true,", ", \"shownIn\": \"zoo\"")
+        val zoo = pack("zoo", "", "")
+        assertEquals(listOf(listOf("farm/one"), listOf("zoo/one", "zoo/two", "farm/two")), listOf(farm, zoo).pages())
+        assertEquals("A sheet must not get lost with a missing pack", listOf(listOf("farm/one", "farm/two")), listOf(farm).pages())
+    }
+
     /** Next to the good pack `old` there are packs with broken JSON, with a page that is too big, and with no file at all. */
     @Test
     fun aDamagedPackDoesntStopTheOthers() {

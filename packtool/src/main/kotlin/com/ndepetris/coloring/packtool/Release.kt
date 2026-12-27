@@ -38,6 +38,7 @@ fun checkRelease(apk: File, last: File?, packs: File?, new: File?) {
             }
             for (page in pages) {
                 pageCount++
+                if (page.shownIn != null && "${page.shownIn}/pack.json" !in packFiles) problems += "${page.id} is shown in ${page.shownIn}, which isn't in the app"
                 if (page.kind.isOpen) files["${page.id}/$PAINTING"] = sha256(page.kind.contract(page.width, page.height).toByteArray())
                 for (file in page.files) {
                     val name = "${page.id}/$file"

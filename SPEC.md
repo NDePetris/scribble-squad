@@ -159,6 +159,7 @@ Rules that protect finished work:
 - A page ID never changes meaning. If the art changes, the page gets a new ID.
 - A finished page is never made again. The tool refuses to replace it.
 - A pack is never removed. `"retired": true` in `pack.json` takes it away from children, like hiding it in the parent area. Its pages stay in the app, so its pictures can still be opened, colored, replayed, saved to photos and restored. Only Start New is gone.
+- A sheet can move to another pack. `"shownIn": "pikachu"` on its page in `pack.json` puts it at the end of that pack. Its ID and files stay where they are, so its old pictures belong to it as before.
 - If a pack is missing after all, its pictures stay untouched, and the parent area names the pack.
 - Every release is compared with a list of all page files in the last one, and of how each Art Studio page paints. A missing or changed file stops it, and so does a `pack.json` or section map that isn't right in every detail.
 - If a damaged pack gets into the app all the same, only its own sheets are missing.

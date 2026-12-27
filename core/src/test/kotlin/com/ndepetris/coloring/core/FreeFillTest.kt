@@ -29,7 +29,7 @@ class FreeFillTest {
                 if (into[y * 256 + x] != 0) isPainted = true
             }
             isPainted
-        }.apply { for ((x, y) in spots) add(x, y) }
+        }.apply { for ((x, y) in spots) add(x, y, 1) } // A color that no test page has.
     }
 
     private fun PixelSet.count(): Int {
@@ -170,6 +170,13 @@ class FreeFillTest {
     }
 
     @Test
+    fun theSameColorAgainChangesNothing() {
+        val lime = 0xFF3CD6A8.toInt()
+        val fill = FreeFill(256, 256) { _, into -> into.fill(lime); true }.apply { add(20, 20, lime) }
+        assertFalse(fill.touches(0))
+    }
+
+    @Test
     fun spotsSeeThePageAsItWasAndCountOnce() {
         val page = ring()
         val both = page.fill(300 to 300, 310 to 310, 5 to 5)
@@ -187,5 +194,5 @@ class FreeFillTest {
 
     /** Never change this number for a released sheet: old pictures repeat their fills with it. */
     @Test
-    fun keepsItsLook() = assertEquals("c4b3bc97", FreeFill.look())
+    fun keepsItsLook() = assertEquals("9a331f50", FreeFill.look())
 }

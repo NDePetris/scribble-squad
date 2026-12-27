@@ -284,11 +284,12 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
 
     /** Colors what a child has drawn around this spot, and around its copies. Only in one color, so that it can be filled again. */
     private fun fillFreely(x: Float, y: Float, color: Int): Action? {
+        val sameOrder = Color.argb(255, Color.blue(color), Color.green(color), Color.red(color))
         val fill = FreeFill(sections.width, sections.height, paint::read)
         for ((i, copy) in copies.withIndex()) {
             val copyX = if (i == 0) x else copyX(copy, x, y)
             val copyY = if (i == 0) y else copyY(copy, x, y)
-            if (isOnPage(copyX, copyY)) fill.add(copyX.toInt(), copyY.toInt())
+            if (isOnPage(copyX, copyY)) fill.add(copyX.toInt(), copyY.toInt(), sameOrder)
         }
         val bytes = ByteArray(PaintLayer.TILE * PaintLayer.TILE)
         fun inside(tile: Int): Bitmap? {
@@ -298,7 +299,6 @@ class Painting(internal val sections: SectionMap, val mostUndoBytes: Long = MOST
         val over = Paint().apply { this.color = color }
         val remove = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
         val pixels = IntArray(PaintLayer.TILE * PaintLayer.TILE)
-        val sameOrder = Color.argb(255, Color.blue(color), Color.green(color), Color.red(color))
         val isChanged = change((0 until paint.tileCount).filter { fill.touches(it) }, emptyList()) {
             for (tile in 0 until paint.tileCount) {
                 val left = paint.left(tile).toFloat()

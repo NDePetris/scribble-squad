@@ -142,10 +142,14 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
     /** Those that aren't in a gap or a very narrow place. */
     private var roomy: PixelSet? = null
 
-    /** Adds what a fill at this spot colors. All spots see the page as it was before. */
-    fun add(x: Int, y: Int) {
+    /**
+     * Adds what a fill at this spot colors. All spots see the page as it was before. A spot that already has exactly the
+     * [newColor], in the same order as a pixel, stays as it is, so that a second tap isn't a step to undo.
+     */
+    fun add(x: Int, y: Int, newColor: Int) {
         if (inside[x, y]) return
         val color = colorAt(x, y)
+        if (color == newColor) return
         if (like == null || likeColor != color) compare(color)
         val like = like!!
         val roomy = roomy!!
@@ -447,11 +451,11 @@ class FreeFill(private val width: Int, private val height: Int, private val pain
             val crc = CRC32()
             fun add(number: Int) { for (part in 0 until 32 step 8) crc.update(number ushr part and 255) }
             // One after the other, so the later ones also color again.
-            for ((spots, color) in listOf(listOf(200 to 200) to 0x3430E2, listOf(20 to 20, 490 to 20) to 0x3CD6A8, listOf(400 to 435) to 0, listOf(200 to 200) to 0xDE7A26, listOf(500 to 500, 430 to 100) to 0xC8AAFF)) {
+            for ((spots, color) in listOf(listOf(200 to 200) to 0x3430E2, listOf(20 to 20, 490 to 20) to 0x3CD6A8, listOf(400 to 435) to 0, listOf(200 to 200) to 0xDE7A26, listOf(200 to 200) to 0xDE7A26, listOf(500 to 500, 430 to 100) to 0xC8AAFF)) {
+                val solid = 255 shl 24 or color
                 fun at(tile: Int, y: Int) = (tile / 2 * TILE + y) * size + tile % 2 * TILE
                 fun read(tile: Int, into: IntArray) = true.also { for (y in 0 until TILE) page.copyInto(into, y * TILE, at(tile, y), at(tile, y) + TILE) }
-                val fill = FreeFill(size, size, ::read).apply { spots.forEach { (x, y) -> add(x, y) } }
-                val solid = 255 shl 24 or color
+                val fill = FreeFill(size, size, ::read).apply { spots.forEach { (x, y) -> add(x, y, solid) } }
                 val pixels = IntArray(TILE * TILE)
                 for (tile in 0 until 4) {
                     read(tile, pixels)

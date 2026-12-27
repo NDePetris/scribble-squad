@@ -57,6 +57,14 @@ jobs:
           cat emulator.log
           exit 1
       - run: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.actions=1000
+      - name: Test the drawing controls again on a screen as large as a Fire HD 8
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" shell wm size 800x1280
+          "$adb" shell wm density 213
+          ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.ndepetris.coloring.TrayTest
+          "$adb" shell wm size reset
+          "$adb" shell wm density reset
       - name: Show how much undo memory coloring needs, how long saving takes, and how smooth replays are
         run: timeout 20 "$ANDROID_HOME/platform-tools/adb" logcat -d -s UndoRoomTest SavingTest GalleryTest ReplayTest
       - name: Force-stop the app 20 times while it saves

@@ -61,7 +61,7 @@ V1 has six screens, and a child should reach a sheet they can color in two taps 
 | --- | --- | --- |
 | Home | The picture worked on last, large, with Keep Going and My Pictures beside it. It can be from the Art Studio too. Then a button for each kind of art in the Art Studio, a shelf of packs, and other recent pictures under Saved pictures | The app opens here. Works offline from the first launch, because every pack ships inside the app |
 | Pack | A grid of sheets, with started ones showing the picture colored last | Tapping a started sheet opens its latest picture. Two buttons on its card offer Start New and Gallery, which shows all pictures of that sheet. Start New keeps the old picture and opens a blank one |
-| Coloring | The sheet, a tool tray and a color tray | The trays sit at the side in landscape and at the bottom in portrait, and one tap hides them. Hiding or showing them never paints |
+| Coloring | The sheet, a quiet bar with Home, Inside, Lines, Undo, Redo and Hide, the squad of tools, and one shelf with what the chosen tool needs | In portrait the bar is above the sheet and the tools are below it. In landscape they are at the left and right, where a sheet leaves room. All colors, patterns, stickers and sizes open as a grid over the sheet, so the sheet never changes its size. A touch beside a grid only closes it, and so does Back. Back also cancels Pick before it leaves the sheet. One tap hides all controls, and Show is where Hide was. Hiding or showing them never paints |
 | My Pictures | Every picture, newest first, or all pictures of one sheet | Each picture offers Color, Play, Save to Photos and Trash |
 | Replay | The picture redrawing itself | Plays full screen, then offers Play Again and Done |
 | Parent area | Hide packs, trash, storage used, pictures whose pack is missing, and the tablet test until the trial is over | Opens with a two-second hold on the gear, then a 4-digit PIN set on first use. Closes when the app goes to the background |
@@ -94,7 +94,7 @@ The tools should feel different from one another, so choosing a marker over a pe
 
 **Lines on top.** When it is on, the black lines always show above the paint. When it is off, paint covers them. The switch affects the whole picture and can be changed at any time without losing work.
 
-**Colors.** The tray holds 24 colors, including six skin tones, plus the six most recently used. Mix blends two colors the way paint does, and the last 12 mixed colors stay in the tray as My Colors. Pick takes a color from the picture and ignores the printed lines. Every brush has four sizes.
+**Colors.** There are 24 colors, including six skin tones. The everyday ones are always on the shelf, 8 in portrait and 16 in landscape, and never change their place when the tool changes. More Colors opens a grid with all of them, the last 12 mixed colors as My Colors, Mix and Pick. Its button always shows the chosen color. Mix blends two colors the way paint does. Pick takes a color from the picture and ignores the printed lines. Every brush has four sizes.
 
 **Gestures.** One finger draws. Two fingers zoom from 1x to 6x and move the page. If a second finger lands within 150 ms of a stroke starting, the app cancels the stroke and zooms instead. Very large touches are treated as a resting palm and ignored.
 

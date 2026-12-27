@@ -35,6 +35,9 @@ abstract class Screen(protected val main: MainActivity) {
     open fun close() {}
     open fun turn() {}
 
+    /** Closes whatever lies open on this screen. False if nothing does, so that Back leaves the screen. */
+    open fun closeOpen() = false
+
     /** Closes when the app goes to the background, so that a child can't find it open. */
     open val isForParents get() = false
 }
@@ -343,7 +346,9 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Still the way to do this on Android 9 and 11.")
-    override fun onBackPressed() = back()
+    override fun onBackPressed() {
+        if (!screen.closeOpen()) back()
+    }
 
     companion object {
         const val UNDO_MS = 8000L

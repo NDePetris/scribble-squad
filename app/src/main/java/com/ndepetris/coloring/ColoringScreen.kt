@@ -2,10 +2,10 @@ package com.ndepetris.coloring
 
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.Space
 import com.ndepetris.coloring.core.PictureInfo
 import com.ndepetris.coloring.core.PictureSaver
 
@@ -14,7 +14,7 @@ class OpenPicture(
     val page: Page, val lines: Bitmap, val painting: Painting, val info: PictureInfo, val saver: PictureSaver, val askedAt: Long,
 )
 
-/** The coloring screen: the page, and a tray that can hide. */
+/** The coloring screen: the page, and controls around it that can hide. */
 class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen(main) {
     private val saver = open.saver
     val page = ColoringView(main, open.lines, open.painting)
@@ -23,22 +23,29 @@ class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen
 
     /** Sits exactly where the hide button was, so a second tap brings the tray back and can't paint. */
     private val showButton = main.iconButton("Show tools", R.drawable.ic_show, PALE_SUN) { showTray(true) }.apply { visibility = View.GONE }
+    private val showLine = LinearLayout(main).apply {
+        addView(Space(main))
+        addView(showButton)
+    }
 
     private val split = LinearLayout(main).apply {
+        addView(tray.bar)
         addView(
             LinearLayout(main).apply {
                 orientation = LinearLayout.VERTICAL
                 if (readout != null) addView(readout, MATCH, dp(TestReadout.HEIGHT_DP))
-                addView(page, LinearLayout.LayoutParams(MATCH, 0, 1f))
+                val area = FrameLayout(main)
+                area.addView(page)
+                area.addView(tray.cover)
+                addView(area, LinearLayout.LayoutParams(MATCH, 0, 1f))
             },
         )
-        addView(tray)
+        addView(tray.tools)
     }
 
     override val view = FrameLayout(main).apply {
         addView(split)
-        val size = dp(Tray.TOOL_DP)
-        addView(showButton, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.END))
+        addView(showLine)
     }
 
     /** True while [savePaint] waits and must not be put off. */
@@ -48,8 +55,8 @@ class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen
         page.linesOnTop = open.info.linesOnTop
         page.saver = saver
         page.color = COLORS.first().second
-        page.onPainted = { usedColor ->
-            tray.painted(usedColor)
+        page.onPainted = {
+            tray.refresh()
             readout?.painted()
             savePaintSoon()
         }
@@ -59,18 +66,29 @@ class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen
         readout?.openingTime = System.nanoTime() - open.askedAt
     }
 
-    /** The tray sits at the side in landscape and at the bottom in portrait. */
+    /** In landscape the controls are at both sides, where a page leaves room. In portrait they are above and below it. */
     override fun turn() {
         val wide = main.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         split.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        split.getChildAt(0).layoutParams = LinearLayout.LayoutParams(if (wide) 0 else MATCH, if (wide) MATCH else 0, 1f)
-        tray.layoutParams = LinearLayout.LayoutParams(if (wide) WRAP else MATCH, if (wide) MATCH else WRAP)
-        tray.arrange(upright = wide)
+        fun place(view: View, thickness: Int) {
+            view.layoutParams = LinearLayout.LayoutParams(if (wide) thickness else MATCH, if (wide) MATCH else thickness)
+        }
+        place(tray.bar, main.dp(if (wide) BAR_WIDE_DP else BAR_DP))
+        place(tray.tools, WRAP)
+        split.getChildAt(1).layoutParams = LinearLayout.LayoutParams(if (wide) 0 else MATCH, if (wide) MATCH else 0, 1f)
+        showLine.orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        showLine.layoutParams = FrameLayout.LayoutParams(if (wide) main.dp(BAR_WIDE_DP) else MATCH, if (wide) MATCH else main.dp(BAR_DP))
+        for ((i, share) in listOf(5f, 1f).withIndex()) { // The bar has room for six buttons, and Hide is the last.
+            showLine.getChildAt(i).layoutParams = LinearLayout.LayoutParams(if (wide) MATCH else 0, if (wide) 0 else MATCH, share)
+        }
+        tray.arrange(isWide = wide)
     }
+
+    override fun closeOpen() = tray.closeOpen()
 
     private fun showTray(on: Boolean) {
         page.endTouch(quietMs = 500)
-        tray.visibility = if (on) View.VISIBLE else View.GONE
+        tray.show(on)
         showButton.visibility = if (on) View.GONE else View.VISIBLE
     }
 
@@ -115,6 +133,8 @@ class ColoringScreen(main: MainActivity, private val open: OpenPicture) : Screen
     }
 
     private companion object {
+        const val BAR_DP = 48
+        const val BAR_WIDE_DP = 60
         const val SAVE_PAINT_MS = 5000L
 
         /** A child who never pauses still gets the paint saved, so opening stays fast. */

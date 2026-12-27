@@ -66,7 +66,7 @@ class Mixer(context: Context, start: Int, private val use: (Int) -> Unit) : Dial
         )
         for (line in COLORS.chunked(PER_LINE)) {
             val buttons = line.map { (name, color) ->
-                TrayButton(context, "", { pots[chosen] == color }, fill = { it.color = color }) {
+                TrayButton(context, "", { pots[chosen] == color }, fill = color) {
                     pots[chosen] = color
                     refresh()
                 }.apply {

@@ -20,6 +20,10 @@ val PAPER = Color.rgb(255, 246, 229)
 val INK = Color.rgb(63, 50, 71)
 val SUN = Color.rgb(245, 200, 98)
 val PALE_SUN = Color.rgb(252, 226, 160)
+
+/** What the squad stands on, and the edge of quiet buttons and grids. */
+val SHELF = Color.rgb(251, 232, 196)
+val SHELF_EDGE = Color.rgb(235, 211, 163)
 val SEA = Color.rgb(66, 111, 155)
 
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -44,11 +48,11 @@ fun Context.words(text: String, size: Float, heavy: Boolean = true) = TextView(t
     this.text = text
     textSize = size
     setTextColor(INK)
-    typeface = if (heavy) HEAVY else PLAIN
+    typeface = if (heavy) HEAVY else MEDIUM
 }
 
-private val HEAVY = Typeface.create("sans-serif-black", Typeface.NORMAL)
-private val PLAIN = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+val HEAVY = Typeface.create("sans-serif-black", Typeface.NORMAL)
+val MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
 /** A big friendly button with an icon beside its label. */
 fun Context.button(label: String, icon: Int, color: Int = Color.WHITE, textSize: Float = 17f, action: () -> Unit) = words(label, textSize).apply {

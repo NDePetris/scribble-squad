@@ -1,5 +1,7 @@
 package com.ndepetris.coloring
 
+import android.content.res.Configuration
+import com.ndepetris.coloring.core.SheetKind
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,11 +51,45 @@ class ScreensTest {
         assertEquals(first.revision, both.last().revision)
 
         app.onScreen { app.main.goHome() }
-        app.tap("Keep Coloring")
+        app.tap("Keep Going")
         app.waitForColoring()
         app.tap("Home")
         app.waitFor("Home") { app.find("Saved pictures") }
         assertEquals("opening a picture and leaving changes nothing", both.map { it.revision }, pictures().map { it.revision })
+    }
+
+    @Test
+    fun theArtStudioStartsNewArtInTheShapeOfTheTablet() {
+        val isWide = app.main.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val mark = mapOf("Draw" to Tool.FILL, "Scratch" to Tool.SCRATCH)
+        fun make(art: String, isMarked: Boolean = true): Page {
+            app.tap(art)
+            val screen = app.waitForColoring()
+            assertEquals(0, app.onScreen { screen.page.saver!!.completed })
+            if (isMarked) {
+                app.tap(mark.getValue(art).label)
+                app.tapPage(screen.page)
+                assertTrue(app.onScreen { screen.page.canUndo })
+            }
+            app.tap("Home")
+            app.waitFor("Home") { app.find("Art Studio") }
+            return app.main.pages.getValue(pictures().first().info.sheet.id)
+        }
+        val drawing = make("Draw")
+        assertEquals(SheetKind.BLANK, drawing.kind)
+        assertEquals(isWide, drawing.width > drawing.height)
+        make("Draw", isMarked = false)
+        assertEquals("an untouched page isn't kept", 1, pictures().size)
+
+        app.waitFor("the drawing as the last picture") { app.find("Keep going with Drawing") }
+        val scratches = List(3) {
+            val sheet = make("Scratch")
+            app.waitFor("it as the last picture") { app.find("Keep going with ${sheet.title}") }
+            sheet
+        }
+        assertEquals(listOf(SheetKind.RAINBOW_SCRATCH, SheetKind.SUNSET_SCRATCH, SheetKind.RAINBOW_SCRATCH), scratches.map { it.kind })
+        assertTrue(scratches.all { it.width > it.height == isWide })
+        assertEquals(4, pictures().size)
     }
 
     @Test

@@ -207,8 +207,8 @@ class PacksTest {
         makeApk()
         checkRelease(apk, null, packs, manifest)
         val lines = manifest.readLines()
-        assertEquals(6 * 5, lines.size)
-        assertEquals(6, lines.count { it.endsWith("/painting") })
+        assertEquals(8 * 5, lines.size)
+        assertEquals(8, lines.count { it.endsWith("/painting") })
         checkRelease(apk, manifest, packs, null)
 
         fun refuses(why: String, last: List<String> = lines, change: (String, ByteArray) -> ByteArray? = { _, bytes -> bytes }) {

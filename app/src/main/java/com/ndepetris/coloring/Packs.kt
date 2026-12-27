@@ -44,7 +44,28 @@ class Page(val id: String, val title: String, val width: Int, val height: Int, v
  * A retired pack was in an earlier version of the app. Children don't see it anymore, but its sheets stay, because
  * pictures need them.
  */
-class Pack(val id: String, val title: String, val isRetired: Boolean, val pages: List<Page>)
+class Pack(val id: String, val title: String, val isRetired: Boolean, val pages: List<Page>) {
+    /** Whether it holds the Art Studio's sheets. Home shows a button for each [Art] instead of the pack. */
+    val isArt get() = pages.isNotEmpty() && pages.all { it.kind.isOpen }
+}
+
+/** What a child can make in the Art Studio. The sheet named [cover] decorates its button. */
+enum class Art(val title: String, private val cover: String, vararg val kinds: SheetKind) {
+    DRAW("Draw", "blank-wide", SheetKind.BLANK),
+    MIRROR("Mirror", "mirror", SheetKind.MIRROR),
+    KALEIDOSCOPE("Kaleidoscope", "kaleidoscope", SheetKind.KALEIDOSCOPE),
+    SCRATCH("Scratch", "rainbow-scratch", SheetKind.RAINBOW_SCRATCH, SheetKind.SUNSET_SCRATCH),
+    ;
+
+    fun coverOf(pages: List<Page>) = pages.filter { it.kind in kinds }.run { find { it.id.endsWith("/$cover") } ?: firstOrNull() }
+
+    /** The sheet for a new picture, in the shape that fits the tablet. If there are several kinds, they take turns after the [last] one. */
+    fun next(pages: List<Page>, isWide: Boolean, last: SheetKind?): Page? {
+        val kind = kinds[(kinds.indexOf(last) + 1) % kinds.size]
+        val fitting = pages.filter { it.kind == kind }.ifEmpty { pages.filter { it.kind in kinds } }
+        return fitting.find { it.width > it.height == isWide } ?: fitting.firstOrNull()
+    }
+}
 
 /** Puts each moved sheet at the end of its new pack. If that pack is missing, the sheet stays where it was. */
 internal fun List<Pack>.withMovedPages(): List<Pack> {

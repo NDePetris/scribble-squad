@@ -28,7 +28,7 @@ Keep the `sheets` and `private-packs` folders safe, but not in this repo: a rele
 
 ## The Art Studio
 
-The six sheets in `app/src/main/assets/packs/art-studio` have no lines, so the tool doesn't make them. They were made once and are finished: never change or remove them. `SPEC.md` says what is special about them. `packtool check` also locks how they paint, with a line that ends in `/painting` for each in the release list.
+The eight sheets in `app/src/main/assets/packs/art-studio` have no lines, so the tool doesn't make them. They were made once and are finished: never change or remove them. `SPEC.md` says what is special about them. `packtool check` also locks how they paint, with a line that ends in `/painting` for each in the release list.
 
 ## Fix a sheet
 

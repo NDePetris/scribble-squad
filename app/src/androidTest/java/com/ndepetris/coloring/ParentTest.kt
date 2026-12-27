@@ -113,7 +113,7 @@ class ParentTest {
         enterArea()
         app.onScreen { (app.find("First Sheets") as Switch).isChecked = false }
         app.onScreen { app.main.goHome() }
-        app.waitFor("Home") { app.find("Keep Coloring") }
+        app.waitFor("Home") { app.find("Keep Going") }
         assertNull(app.onScreen { app.find("First Sheets") })
         val castle = app.main.pages.getValue("generated/castle")
         assertFalse(app.onScreen { app.main.canStart(castle) })

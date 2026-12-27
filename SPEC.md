@@ -59,7 +59,7 @@ V1 has six screens, and a child should reach a sheet they can color in two taps 
 
 | Screen | What it shows | How it behaves |
 | --- | --- | --- |
-| Home | The picture colored last, large, with Keep Coloring and My Pictures beside it. Then a shelf of packs, and other recent pictures under Saved pictures | The app opens here. Works offline from the first launch, because every pack ships inside the app |
+| Home | The picture worked on last, large, with Keep Going and My Pictures beside it. It can be from the Art Studio too. Then a button for each kind of art in the Art Studio, a shelf of packs, and other recent pictures under Saved pictures | The app opens here. Works offline from the first launch, because every pack ships inside the app |
 | Pack | A grid of sheets, with started ones showing the picture colored last | Tapping a started sheet opens its latest picture. Two buttons on its card offer Start New and Gallery, which shows all pictures of that sheet. Start New keeps the old picture and opens a blank one |
 | Coloring | The sheet, a tool tray and a color tray | The trays sit at the side in landscape and at the bottom in portrait, and one tap hides them. Hiding or showing them never paints |
 | My Pictures | Every picture, newest first, or all pictures of one sheet | Each picture offers Color, Play, Save to Photos and Trash |
@@ -168,10 +168,12 @@ Rules that protect finished work:
 
 ### The Art Studio
 
-The `art-studio` pack has six sheets without printed lines: blank paper upright and sideways, a mirror, a kaleidoscope, and scratch art over a rainbow and a sunset. It is generated and stays in the public repo. Each of its pages has two things that other pages don't:
+Home doesn't show the Art Studio as a pack, but as four buttons: Draw, Mirror, Kaleidoscope and Scratch. Each starts a new picture. Older ones are in My Pictures, and a page without any marks isn't kept. Draw and Scratch take the page in the shape that the tablet is held in. The rainbow and the sunset take turns, going by the scratch picture that was worked on last. A parent can hide the whole Art Studio like a pack.
+
+Behind the buttons is the `art-studio` pack. It has eight sheets without printed lines: blank paper, scratch art over a rainbow and over a sunset, each upright and sideways, a mirror and a kaleidoscope. It is generated and stays in the public repo. Each of its pages has two things that other pages don't:
 
 - `"kind"` in `pack.json` says how the page paints: `blank`, `mirror`, `kaleidoscope`, `scratch-rainbow` or `scratch-sunset`. A page without it has printed lines.
-- `cover.png` is a decorated picture, as large as `thumb.png`, that shows in the grid until a child starts the sheet. It never gets into a picture or its preview.
+- `cover.png` is a decorated picture, as large as `thumb.png`, that shows until a child starts the sheet. Four of them decorate the buttons on Home. It never gets into a picture or its preview.
 
 | Kind | What it does |
 | --- | --- |
